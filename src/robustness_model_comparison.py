@@ -273,73 +273,38 @@ def load_test_dataset(path):
 # ------------------------------------------------------------
 # Shared sample selection
 # ------------------------------------------------------------
-
+#-------------------------------------------------------screenshot
 def select_shared_samples(df, n_per_class, seed):
     """
     Select 2,000 Attack + 2,000 Benign by ground truth.
-
-    Importantly, sample selection does NOT depend on any
-    model's prediction. All models use the same rows.
+    Importantly, sample selection does NOT depend on any model's prediction. All models use the same rows.
     """
-
     labels = df[config.LABEL_COLUMN].to_numpy()
-
-    attack_positions = np.flatnonzero(
-        labels == config.LABEL_ATTACK
-    )
-
-    benign_positions = np.flatnonzero(
-        labels == config.LABEL_BENIGN
-    )
-
+    attack_positions = np.flatnonzero(labels == config.LABEL_ATTACK)
+    benign_positions = np.flatnonzero(labels == config.LABEL_BENIGN)
     if len(attack_positions) < n_per_class:
         raise ValueError(
             f"Not enough Attack samples. "
             f"Available: {len(attack_positions):,}"
         )
-
     if len(benign_positions) < n_per_class:
         raise ValueError(
             f"Not enough Benign samples. "
             f"Available: {len(benign_positions):,}"
         )
-
     rng = np.random.default_rng(seed)
-
-    selected_attack = rng.choice(
-        attack_positions,
-        size=n_per_class,
-        replace=False,
-    )
-
-    selected_benign = rng.choice(
-        benign_positions,
-        size=n_per_class,
-        replace=False,
-    )
-
-    selected_positions = np.concatenate(
-        [selected_attack, selected_benign]
-    )
-
-    sample_df = df.iloc[
-        selected_positions
-    ].reset_index(drop=True)
-
-    X = sample_df[
-        config.ML_FEATURES
-    ].copy().astype(np.float32)
-
-    y = sample_df[
-        config.LABEL_COLUMN
-    ].to_numpy(dtype=np.int8)
-
+    selected_attack = rng.choice(attack_positions, size=n_per_class, replace=False)
+    selected_benign = rng.choice(benign_positions, size=n_per_class, replace=False)
+    selected_positions = np.concatenate([selected_attack, selected_benign])
+    sample_df = df.iloc[selected_positions].reset_index(drop=True)
+    X = sample_df[config.ML_FEATURES].copy().astype(np.float32)
+    y = sample_df[config.LABEL_COLUMN].to_numpy(dtype=np.int8)
     print(f"Shared Attack samples: {n_per_class:,}")
     print(f"Shared Benign samples: {n_per_class:,}")
     print(f"Total shared samples: {len(X):,}")
 
     return X, y, selected_positions
-
+#----------------------------------------until here screenshot
 
 # ------------------------------------------------------------
 # Model prediction

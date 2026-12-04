@@ -229,303 +229,102 @@ def validate_input(path):
 def apply_rules(chunk):
     """
     Apply packet/header integrity rules to one DataFrame chunk.
-
-    State priority:
-        Tampered > Suspicious > Intact
-
+    State priority: Tampered > Suspicious > Intact
     S7 is an indicator only and does not independently
     change integrity_state.
     """
-
-    # --------------------------------------------------------
     # Normalize protocol and address fields
-    # --------------------------------------------------------
-
-    ip_version = pd.to_numeric(
-        chunk["ip_version"],
-        errors="coerce",
-    )
-
-    is_ipv4 = (
-        ip_version.eq(4)
-    ).fillna(False)
-
-    is_ipv6 = (
-        ip_version.eq(6)
-    ).fillna(False)
-
-    l4_protocol = (
-        chunk["l4_protocol"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
-    )
-
-    is_tcp = (
-        chunk["ip_protocol"].eq(6)
-        | l4_protocol.eq("TCP")
-    ).fillna(False)
-
-    is_tcp_udp = (
-        l4_protocol.isin(["TCP", "UDP"])
-    ).fillna(False)
-
-    src_ip_text = (
-        chunk["src_ip"]
-        .astype("string")
-        .str.strip()
-        .str.lower()
-    )
-
-    dst_ip_text = (
-        chunk["dst_ip"]
-        .astype("string")
-        .str.strip()
-        .str.lower()
-    )
+    ip_version = pd.to_numeric(chunk["ip_version"], errors="coerce")
+    is_ipv4 = (ip_version.eq(4)).fillna(False)
+    is_ipv6 = (ip_version.eq(6)).fillna(False)
+    l4_protocol = (chunk["l4_protocol"].astype("string").str.strip().str.upper())
+    is_tcp = (chunk["ip_protocol"].eq(6) | l4_protocol.eq("TCP")).fillna(False)
+    is_tcp_udp = (l4_protocol.isin(["TCP", "UDP"])).fillna(False)
+    src_ip_text = (chunk["src_ip"].astype("string").str.strip().str.lower())
+    dst_ip_text = (chunk["dst_ip"].astype("string").str.strip().str.lower())
 
     # --------------------------------------------------------
     # Traffic scope exceptions
     # --------------------------------------------------------
-
     # IPv4 multicast destinations: 224.0.0.0/4.
     # These addresses should not trigger S1.
-    is_ipv4_multicast = (
-        is_ipv4
-        & dst_ip_text.str.match(
-            r"^(22[4-9]|23[0-9])\.",
-            na=False,
-        )
-    ).fillna(False)
-
+    is_ipv4_multicast = (is_ipv4 & dst_ip_text.str.match(r"^(22[4-9]|23[0-9])\.", na=False)).fillna(False)
     # IPv6 multicast destinations: ff00::/8.
-    is_ipv6_multicast = (
-        is_ipv6
-        & dst_ip_text.str.startswith(
-            "ff",
-            na=False,
-        )
-    ).fillna(False)
-
-    is_multicast_destination = (
-        is_ipv4_multicast
-        | is_ipv6_multicast
-    ).fillna(False)
-
+    is_ipv6_multicast = (is_ipv6 & dst_ip_text.str.startswith("ff", na=False)).fillna(False)
+    is_multicast_destination = (is_ipv4_multicast | is_ipv6_multicast).fillna(False)
     # IPv4 unspecified source address: 0.0.0.0.
-    is_ipv4_unspecified_source = (
-        is_ipv4
-        & src_ip_text.eq("0.0.0.0")
-    ).fillna(False)
-
+    is_ipv4_unspecified_source = (is_ipv4 & src_ip_text.eq("0.0.0.0")).fillna(False)
     # IPv6 unspecified source address: ::.
-    is_ipv6_unspecified_source = (
-        is_ipv6
-        & src_ip_text.eq("::")
-    ).fillna(False)
+    is_ipv6_unspecified_source = (is_ipv6 & src_ip_text.eq("::")).fillna(False)
+    is_unspecified_source = (is_ipv4_unspecified_source | is_ipv6_unspecified_source).fillna(False)
 
-    is_unspecified_source = (
-        is_ipv4_unspecified_source
-        | is_ipv6_unspecified_source
-    ).fillna(False)
-
-    # ========================================================
     # T1: Invalid IPv4 checksum
-    # ========================================================
-
-    t1 = (
-        is_ipv4
-        & chunk["ip_checksum_valid"].eq(0)
-    ).fillna(False)
+    t1 = (is_ipv4 & chunk["ip_checksum_valid"].eq(0)).fillna(False)
 
     # ========================================================
     # T2: Fragmentation contradiction
-    #
     # DF + MF is contradictory.
     # DF + non-zero fragment offset is contradictory.
     # ========================================================
-
     t2 = (
         is_ipv4
-        & (
-            (
-                chunk["ip_df"].eq(1)
-                & chunk["ip_mf"].eq(1)
-            )
-            |
-            (
-                chunk["ip_df"].eq(1)
-                & chunk["fragment_offset"].gt(0)
-            )
-        )
+        & ((chunk["ip_df"].eq(1) & chunk["ip_mf"].eq(1)) | (chunk["ip_df"].eq(1) & chunk["fragment_offset"].gt(0)))
     ).fillna(False)
 
     # ========================================================
     # T3: Invalid IPv4 header length
-    #
     # Valid IPv4 header length: 20-60 bytes.
     # ========================================================
-
-    ip_header_length = pd.to_numeric(
-        chunk["ip_header_length"],
-        errors="coerce",
-    )
-
-    t3 = (
-        is_ipv4
-        & (
-            ip_header_length.lt(20)
-            | ip_header_length.gt(60)
-        )
-    ).fillna(False)
+    ip_header_length = pd.to_numeric(chunk["ip_header_length"], errors="coerce")
+    t3 = (is_ipv4 & (ip_header_length.lt(20) | ip_header_length.gt(60))).fillna(False)
 
     # ========================================================
     # S1: Extremely low IPv4 TTL
-    #
     # Trigger only when:
     #   1. Packet is IPv4.
     #   2. TTL is between 1 and 5 inclusive.
     #   3. Destination is not multicast.
-    #
     # This is a conservative heuristic indicator. It does not
     # establish that a packet was tampered with or is malicious.
     # ========================================================
-
-    ttl = pd.to_numeric(
-        chunk["ttl"],
-        errors="coerce",
-    )
-
-    s1 = (
-        is_ipv4
-        & ttl.notna()
-        & ttl.between(1, 5)
-        & ~is_multicast_destination
-    ).fillna(False)
+    ttl = pd.to_numeric(chunk["ttl"], errors="coerce")
+    s1 = (is_ipv4 & ttl.notna() & ttl.between(1, 5) & ~is_multicast_destination).fillna(False)
 
     # ========================================================
     # S2: MAC-IP inconsistency
-    #
-    # Use packet-level consistency fields generated by
-    # packet_parser.py.
-    #
+    # Use packet-level consistency fields generated by packet_parser.py.
     # Exclude:
     #   IPv4 source 0.0.0.0
     #   IPv6 source ::
-    #
     # These source addresses are not treated as normal host
     # identities for this MAC-IP consistency rule.
     # ========================================================
+    src_ip_mac_consistent = pd.to_numeric(chunk["src_ip_mac_consistent"], errors="coerce")
+    src_mac_ip_spoof_suspect = pd.to_numeric(chunk["src_mac_ip_spoof_suspect"], errors="coerce")
+    raw_s2 = (src_ip_mac_consistent.eq(0) | src_mac_ip_spoof_suspect.eq(1)).fillna(False)
+    s2 = (raw_s2 & ~is_unspecified_source ).fillna(False)
 
-    src_ip_mac_consistent = pd.to_numeric(
-        chunk["src_ip_mac_consistent"],
-        errors="coerce",
-    )
-
-    src_mac_ip_spoof_suspect = pd.to_numeric(
-        chunk["src_mac_ip_spoof_suspect"],
-        errors="coerce",
-    )
-
-    raw_s2 = (
-        src_ip_mac_consistent.eq(0)
-        | src_mac_ip_spoof_suspect.eq(1)
-    ).fillna(False)
-
-    s2 = (
-        raw_s2
-        & ~is_unspecified_source
-    ).fillna(False)
-
-    # --------------------------------------------------------
     # TCP flag masks
-    # --------------------------------------------------------
-
-    syn = (
-        chunk["tcp_syn"].eq(1)
-    ).fillna(False)
-
-    ack = (
-        chunk["tcp_ack"].eq(1)
-    ).fillna(False)
-
-    fin = (
-        chunk["tcp_fin"].eq(1)
-    ).fillna(False)
-
-    rst = (
-        chunk["tcp_rst"].eq(1)
-    ).fillna(False)
-
-    psh = (
-        chunk["tcp_psh"].eq(1)
-    ).fillna(False)
-
-    urg = (
-        chunk["tcp_urg"].eq(1)
-    ).fillna(False)
-
-    # ========================================================
+    syn = (chunk["tcp_syn"].eq(1)).fillna(False)
+    ack = (chunk["tcp_ack"].eq(1)).fillna(False)
+    fin = (chunk["tcp_fin"].eq(1)).fillna(False)
+    rst = (chunk["tcp_rst"].eq(1)).fillna(False)
+    psh = (chunk["tcp_psh"].eq(1)).fillna(False)
+    urg = (chunk["tcp_urg"].eq(1)).fillna(False)
     # S3: SYN + FIN
-    # ========================================================
-
-    s3 = (
-        is_tcp
-        & syn
-        & fin
-    ).fillna(False)
-
-    # ========================================================
+    s3 = (is_tcp & syn & fin).fillna(False)
     # S4: SYN + RST
-    # ========================================================
-
-    s4 = (
-        is_tcp
-        & syn
-        & rst
-    ).fillna(False)
-
-    # ========================================================
+    s4 = (is_tcp & syn & rst).fillna(False)
     # S5: FIN + RST
-    # ========================================================
-
-    s5 = (
-        is_tcp
-        & fin
-        & rst
-    ).fillna(False)
-
-    # ========================================================
+    s5 = (is_tcp & fin & rst).fillna(False)
     # S6: TCP NULL flag pattern
-    #
     # All six monitored TCP flags are zero.
-    # ========================================================
-
-    s6 = (
-        is_tcp
-        & ~syn
-        & ~ack
-        & ~fin
-        & ~rst
-        & ~psh
-        & ~urg
-    ).fillna(False)
-
-    # ========================================================
+    s6 = (is_tcp & ~syn & ~ack & ~fin & ~rst & ~psh & ~urg).fillna(False)
     # S7: Invalid L4 checksum
-    #
     # Indicator only. Does not independently change state.
-    # ========================================================
+    s7 = (is_tcp_udp & chunk["l4_checksum_valid"].eq(0)).fillna(False)
 
-    s7 = (
-        is_tcp_udp
-        & chunk["l4_checksum_valid"].eq(0)
-    ).fillna(False)
-
-    # --------------------------------------------------------
     # Store rule columns
-    # --------------------------------------------------------
-
     rule_values = {
         "T1_invalid_ip_checksum": t1,
         "T2_fragmentation_contradiction": t2,
@@ -541,141 +340,51 @@ def apply_rules(chunk):
 
     for column, values in rule_values.items():
         chunk[column] = values.astype("int8")
-
     # --------------------------------------------------------
     # Per-packet rule counts
     # --------------------------------------------------------
-
-    tampered_count = (
-        t1.astype("int8")
-        + t2.astype("int8")
-        + t3.astype("int8")
-    )
-
-    suspicious_count = (
-        s1.astype("int8")
-        + s2.astype("int8")
-        + s3.astype("int8")
-        + s4.astype("int8")
-        + s5.astype("int8")
-        + s6.astype("int8")
-    )
-
-    chunk["tampered_rule_count"] = (
-        tampered_count.astype("int8")
-    )
-
-    chunk["suspicious_rule_count"] = (
-        suspicious_count.astype("int8")
-    )
+    tampered_count = (t1.astype("int8") + t2.astype("int8") + t3.astype("int8"))
+    suspicious_count = (s1.astype("int8") + s2.astype("int8") + s3.astype("int8") + s4.astype("int8") + s5.astype("int8") + s6.astype("int8"))
+    chunk["tampered_rule_count"] = (tampered_count.astype("int8"))
+    chunk["suspicious_rule_count"] = (suspicious_count.astype("int8"))
 
     # --------------------------------------------------------
     # Integrity state
-    #
     # Priority:
     #   Tampered > Suspicious > Intact
-    #
     # S7 does not affect this state.
     # --------------------------------------------------------
-
     chunk["integrity_state"] = "Intact"
-
-    chunk.loc[
-        suspicious_count.gt(0),
-        "integrity_state",
-    ] = "Suspicious"
-
-    chunk.loc[
-        tampered_count.gt(0),
-        "integrity_state",
-    ] = "Tampered"
+    chunk.loc[suspicious_count.gt(0), "integrity_state"] = "Suspicious"
+    chunk.loc[tampered_count.gt(0), "integrity_state"] = "Tampered"
 
     # --------------------------------------------------------
     # Integrity reasons
-    #
     # S7 is excluded because it is an indicator only.
     # --------------------------------------------------------
-
     reason_columns = [
-        (
-            "T1_invalid_ip_checksum",
-            "Invalid IPv4 checksum",
-        ),
-        (
-            "T2_fragmentation_contradiction",
-            "Fragmentation contradiction",
-        ),
-        (
-            "T3_invalid_ip_header_length",
-            "Invalid IPv4 header length",
-        ),
-        (
-            "S1_ttl_anomaly",
-            "Extremely low IPv4 TTL (1-5)",
-        ),
-        (
-            "S2_mac_ip_inconsistency",
-            "MAC-IP consistency violation",
-        ),
-        (
-            "S3_syn_fin",
-            "TCP SYN and FIN flags set together",
-        ),
-        (
-            "S4_syn_rst",
-            "TCP SYN and RST flags set together",
-        ),
-        (
-            "S5_fin_rst",
-            "TCP FIN and RST flags set together",
-        ),
-        (
-            "S6_null_tcp",
-            "TCP NULL flag pattern",
-        ),
+        ("T1_invalid_ip_checksum", "Invalid IPv4 checksum"),
+        ("T2_fragmentation_contradiction", "Fragmentation contradiction"),
+        ("T3_invalid_ip_header_length", "Invalid IPv4 header length"),
+        ("S1_ttl_anomaly", "Extremely low IPv4 TTL (1-5)"),
+        ("S2_mac_ip_inconsistency", "MAC-IP consistency violation"),
+        ("S3_syn_fin", "TCP SYN and FIN flags set together"),
+        ("S4_syn_rst", "TCP SYN and RST flags set together"),
+        ("S5_fin_rst", "TCP FIN and RST flags set together"),
+        ("S6_null_tcp", "TCP NULL flag pattern"),
     ]
-
-    reasons = pd.Series(
-        "",
-        index=chunk.index,
-        dtype="object",
-    )
-
+    reasons = pd.Series("", index=chunk.index, dtype="object")
     for column, description in reason_columns:
         mask = chunk[column].eq(1)
-
-        reasons.loc[mask] = (
-            reasons.loc[mask]
-            + description
-            + "; "
-        )
-
-    chunk["integrity_reasons"] = (
-        reasons
-        .str.rstrip("; ")
-        .replace("", "None")
-    )
-
-    # --------------------------------------------------------
+        reasons.loc[mask] = (reasons.loc[mask] + description + "; ")
+    chunk["integrity_reasons"] = (reasons.str.rstrip("; ").replace("", "None"))
     # Weak indicators
-    # --------------------------------------------------------
-
-    indicators = pd.Series(
-        "",
-        index=chunk.index,
-        dtype="object",
-    )
-
-    indicators.loc[
-        chunk["S7_invalid_l4_checksum"].eq(1)
-    ] = "Invalid L4 checksum"
-
-    chunk["integrity_indicators"] = (
-        indicators.replace("", "None")
-    )
+    indicators = pd.Series("", index=chunk.index, dtype="object")
+    indicators.loc[chunk["S7_invalid_l4_checksum"].eq(1)] = "Invalid L4 checksum"
+    chunk["integrity_indicators"] = (indicators.replace("", "None"))
 
     return chunk
-
+#-------------------------------until here screenshot
 
 # ============================================================
 # Example collection

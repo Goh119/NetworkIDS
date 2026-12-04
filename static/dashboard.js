@@ -382,7 +382,7 @@ function countColumns(id, rows, options = {}) {
     container.append(wrap);
 }
 
-// Display KPI values, classification charts, and integrity results.
+// Display KPI values, classification charts, and integrity results. ------------------------screenshot
 function renderSummary(summary) {
     getElement("sourceName").textContent = summary.source_name || "-";
     getElement("totalFlows").textContent = num(summary.total_flows);
@@ -409,7 +409,7 @@ function renderSummary(summary) {
 
     countColumns("rulesChart", rules, { rules: true, limit: 5 });
 }
-
+//--------------------------------------------until here screenshot
 // Display protocol, IP, port, and SHAP charts.
 function renderOverview(data) {
     getElement("captureRange").textContent =

@@ -333,59 +333,26 @@ def first_value_or_nan(value):
 # ============================================================
 # Flow key
 # ============================================================
-
-def make_flow_key(
-    src_ip,
-    dst_ip,
-    src_port,
-    dst_port,
-    protocol,
-):
+def make_flow_key(src_ip, dst_ip, src_port, dst_port, protocol):
     """
     Build a canonical bidirectional 5-tuple flow key.
-
     Example:
-
         A:12345 -> B:443
         B:443   -> A:12345
-
     produce the same key.
-
-    Direction is NOT determined here.
-
-    The first observed packet later defines forward direction.
+    Direction is NOT determined here. The first observed packet later defines forward direction.
     """
 
-    endpoint_a = (
-        str(src_ip),
-        int(src_port),
-    )
-
-    endpoint_b = (
-        str(dst_ip),
-        int(dst_port),
-    )
-
+    endpoint_a = (str(src_ip), int(src_port))
+    endpoint_b = (str(dst_ip), int(dst_port))
     if endpoint_a <= endpoint_b:
-
         first = endpoint_a
         second = endpoint_b
-
     else:
-
         first = endpoint_b
         second = endpoint_a
-
-    return (
-        first[0],
-        first[1],
-
-        second[0],
-        second[1],
-
-        str(protocol),
-    )
-
+    return (first[0], first[1], second[0], second[1], str(protocol))
+#----------------------------------until here screenshot
 
 # ============================================================
 # Flow state

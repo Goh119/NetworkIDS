@@ -879,71 +879,36 @@ def syn_count_normalized(
 # ============================================================
 # Combined perturbation
 # ============================================================
-
-def combined_evasion(
-    X,
-):
+#-----------------------------------------screenshot
+def combined_evasion(X):
     """
     Combined controlled feature perturbation:
-
         TTL -> 128
         checksum validity -> valid
         RST count -> 0
-
     This is intentionally a feature-level stress test.
     """
-
     X_new = X.copy()
 
-    # --------------------------------------------------------
     # TTL
-    # --------------------------------------------------------
-
     if "ttl_mean" in X_new.columns:
+        mask = (X_new["ttl_mean"].notna())
+        X_new.loc[mask, "ttl_mean"] = np.float32(128.0)
 
-        mask = (
-            X_new["ttl_mean"]
-            .notna()
-        )
-
-        X_new.loc[
-            mask,
-            "ttl_mean"
-        ] = np.float32(128.0)
-
-    # --------------------------------------------------------
     # Checksums
-    # --------------------------------------------------------
-
-    for column in [
-        "ip_checksum_valid",
-        "l4_checksum_valid",
-    ]:
-
+    for column in ["ip_checksum_valid","l4_checksum_valid"]:
         if column not in X_new.columns:
             continue
+        mask = (X_new[column].notna())
+        X_new.loc[mask, column] = 1
 
-        mask = (
-            X_new[column]
-            .notna()
-        )
-
-        X_new.loc[
-            mask,
-            column
-        ] = 1
-
-    # --------------------------------------------------------
     # RST
-    # --------------------------------------------------------
-
     if "rst_count" in X_new.columns:
-
         mask = X_new["rst_count"].notna()
         X_new.loc[mask, "rst_count"] = np.float32(0.0)
 
     return X_new
-
+#-----------------------------------------------------------until here screenshot
 
 # ============================================================
 # Scenario definitions

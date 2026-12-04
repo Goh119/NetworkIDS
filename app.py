@@ -612,7 +612,7 @@ def run_runtime_integrity(packet_csv, output_csv):
         },
     }
 
-# Random Forest inference
+# Random Forest inference ---------------------screenshot
 def run_random_forest(flow_csv, output_csv):
     """
     Classify generated flows using the final Random Forest.
@@ -627,69 +627,39 @@ def run_random_forest(flow_csv, output_csv):
 
     missing_features = [
         feature
-
-        for feature
-        in config.ML_FEATURES
-
-        if feature
-        not in
-        flow_df.columns
+        for feature in config.ML_FEATURES
+        if feature not in flow_df.columns
     ]
 
     if missing_features:
-        raise ValueError(
-            "Flow dataset is missing Random Forest features:\n"
-            +
-            "\n".join(
+        raise ValueError("Flow dataset is missing Random Forest features:\n" + "\n".join(
                 f"  - {feature}"
-                for feature
-                in missing_features
+                for feature in missing_features
             )
         )
 
-    X = (
-        flow_df[config.ML_FEATURES].copy().astype(np.float32)
-    )
-
+    X = (flow_df[config.ML_FEATURES].copy().astype(np.float32))
     infinite_count = 0
-
     for feature in config.ML_FEATURES:
-        values = (
-            X[feature].to_numpy(copy=False)
-        )
-
-        infinite_count += int(
-            np.isinf(values).sum()
-        )
-
+        values = (X[feature].to_numpy(copy=False))
+        infinite_count += int(np.isinf(values).sum())
     if infinite_count:
         raise ValueError(
             f"Generated flow features contain "
             f"{infinite_count:,} infinite values."
         )
-
     predictions = MODEL.predict(X)
     probabilities = MODEL.predict_proba(X)
-    attack_probabilities = (
-        probabilities[ :, ATTACK_CLASS_INDEX]
-    )
-
+    attack_probabilities = (probabilities[ :, ATTACK_CLASS_INDEX])
     flow_df["prediction_label"] = predictions
-
     flow_df["prediction"] = [
-
         label_to_text(prediction)
-
-        for prediction
-        in predictions
+        for prediction in predictions
     ]
-
     flow_df["attack_probability"] = attack_probabilities
-
     flow_df.to_csv(output_csv, index=False)
-
     return flow_df
-
+#-------------------------------------------until here screenshot
 # Analysis summary
 def build_summary(flow_df, integrity_summary, source_name):
     """
@@ -733,7 +703,7 @@ def build_summary(flow_df, integrity_summary, source_name):
             integrity_summary["rule_counts"],
     }
 
-# Main runtime analysis
+# Main runtime analysis -------------screenshot
 def analyze_runtime_capture(pcap_path, source_name):
     """
     Run the complete pipeline on a PCAP already stored inside
@@ -749,15 +719,11 @@ def analyze_runtime_capture(pcap_path, source_name):
 
     # 3. Integrity checker
     mark_stage("headers", "Applying packet header integrity rules...")
-    integrity_summary = (
-        run_runtime_integrity(RUNTIME_PACKET_FEATURES, RUNTIME_PACKET_INTEGRITY)
-    )
+    integrity_summary = (run_runtime_integrity(RUNTIME_PACKET_FEATURES, RUNTIME_PACKET_INTEGRITY))
 
     # 4. Random Forest
     mark_stage("classify", "Classifying network flows with Random Forest...")
-    flow_df = (
-        run_random_forest(RUNTIME_FLOW_FEATURES, RUNTIME_PREDICTIONS)
-    )
+    flow_df = (run_random_forest(RUNTIME_FLOW_FEATURES, RUNTIME_PREDICTIONS))
 
     # 5. Prepare packet-to-flow integrity and dashboard data
     mark_stage("prepare", "Preparing flow integrity, dashboard charts, timeline and SHAP importance...")
@@ -771,33 +737,16 @@ def analyze_runtime_capture(pcap_path, source_name):
         json.dump(timeline, file, indent=2)
 
     # 5. Summary
-    summary = build_summary(
-        flow_df=flow_df,
-        integrity_summary=(integrity_summary),
-        source_name=source_name,
-    )
-
-    with open(
-        RUNTIME_SUMMARY,
-        "w",
-        encoding="utf-8",
-    ) as file:
-
-        json.dump(
-            summary,
-            file,
-            indent=2,
-        )
-
+    summary = build_summary(flow_df=flow_df, integrity_summary=(integrity_summary), source_name=source_name)
+    with open(RUNTIME_SUMMARY, "w", encoding="utf-8") as file:
+        json.dump(summary, file, indent=2)
     # Prepared caches are published before ready=True.
     global OVERVIEW_CACHE, TIMELINE_CACHE
     with STATE_LOCK:
         OVERVIEW_CACHE = overview
         TIMELINE_CACHE = timeline
-        
     # Store current state
     with STATE_LOCK:
-
         APP_STATE["ready"] = True
         APP_STATE["source_name"] = source_name
         APP_STATE["flow_df"] = flow_df
@@ -807,7 +756,7 @@ def analyze_runtime_capture(pcap_path, source_name):
         APP_STATE["packet_cache"] = {}
 
     return summary
-
+#---------------------------------------------------------until here screenshot
 # Precompute all dashboard results BEFORE making results ready
 def normalized_endpoint_key(ip, port):
     """Normalize endpoints for bidirectional 5-tuple matching."""
@@ -1735,37 +1684,19 @@ def dashboard_page():
 def analyze_upload():
     try:
         if ("file" not in request.files):
-            return jsonify({
-                "success": False,
-                "error": "No PCAP file was provided.",
-            }), 400
-
+            return jsonify({"success": False, "error": "No PCAP file was provided."}), 400
         file = request.files["file"]
-
         if (file.filename is None or file.filename.strip() == ""):
-            return jsonify({
-                "success": False,
-                "error": "No file was selected.",
-            }), 400
-
+            return jsonify({"success": False, "error": "No file was selected."}), 400
         original_filename = (secure_filename(file.filename))
-
         if not original_filename:
-            return jsonify({
-                "success": False,
-                "error": "The selected filename is not valid.",
-            }), 400
-
+            return jsonify({"success": False, "error": "The selected filename is not valid."}), 400
         if not allowed_file(original_filename):
-            return jsonify({
-                "success": False,
-                "error":
+            return jsonify({"success": False, "error":
                     (
                         "Unsupported file type. "
                         "Please upload a .pcap or .pcapng file."
-                    ),
-            }), 400
-
+                    ),}), 400
         # Prevent simultaneous uploads from deleting an active analysis.
         with STATE_LOCK:
             if ANALYSIS_STATUS["analyzing"]:
@@ -1776,7 +1707,6 @@ def analyze_upload():
                 "started_at": time.monotonic(), "elapsed_final": 0.0,
                 "capture_duration": None, "capture_started_at": None,
             })
-
         try:
             reset_application_state()
             reset_runtime_directory()
@@ -1814,7 +1744,7 @@ def analyze_upload():
             "success": False,
             "error": str(exc),
         }), 500
-
+#--------------------------------------------------------------------until here screenshot
 # Start live capture and run the existing offline analysis pipeline
 @app.route("/api/analyze/live", methods=["POST"])
 def analyze_live():

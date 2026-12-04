@@ -1,9 +1,11 @@
+
 """NetworkIDS: export a current-analysis security report (no PCAP processing).
 
 Only existing summary/overview/flow results are presented. Recommendation
 mapping is a deterministic, conservative investigation aid, NOT remediation.
 """
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape
 import math
 
@@ -15,6 +17,8 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak,
     KeepTogether, HRFlowable,
 )
+
+MYT = ZoneInfo('Asia/Kuala_Lumpur')
 
 NAVY = colors.HexColor('#122238')
 BLUE = colors.HexColor('#316ac9')
@@ -75,8 +79,7 @@ def _pct(value):
 def _time(timestamp):
     try:
         if timestamp is None: return 'Not available'
-        from zoneinfo import ZoneInfo
-        dt = datetime.fromtimestamp(float(timestamp), tz=ZoneInfo('Asia/Kuala_Lumpur'))
+        dt = datetime.fromtimestamp(float(timestamp), tz=MYT)
         return dt.strftime('%Y-%m-%d %H:%M:%S MYT')
     except (ValueError, OverflowError, TypeError): return 'Not available'
 
@@ -121,7 +124,7 @@ def _table(rows, widths, *, header=True, font=8.1):
     t.setStyle(TableStyle(commands))
     return t
 
-
+#------------------screenshot
 def build_security_report(output, summary, overview, top_attacks):
     """Write PDF into a file-like object. Values are taken from existing analysis."""
     from reportlab.lib.pagesizes import A4
@@ -168,7 +171,7 @@ def build_security_report(output, summary, overview, top_attacks):
         ('Capture file',summary.get('source_name','-')),
         ('Capture start',_time(overview.get('capture_start'))),
         ('Capture end',_time(overview.get('capture_end'))),
-        ('Report generated',datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')),
+        ('Report generated',datetime.now(MYT).strftime('%Y-%m-%d %H:%M MYT')),
         ('ML model','Random Forest (binary Attack / Benign)'),
     ])
     heading('Executive Summary')

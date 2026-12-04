@@ -429,269 +429,77 @@ def l4_checksum_valid(pkt):
 def parse_packet(pkt, packet_id):
     """
     Extract L2-L4 header fields from a single Scapy packet.
-
     Every field that does not apply to this packet is left as None.
     """
-
     row = {
         name: None
         for name in PACKET_COLUMNS
     }
+    row["packet_id"] = packet_id
+    row["timestamp"] = float(pkt.time)
+    row["frame_length"] = len(pkt)
 
-    row[
-        "packet_id"
-    ] = packet_id
-
-    row[
-        "timestamp"
-    ] = float(
-        pkt.time
-    )
-
-    row[
-        "frame_length"
-    ] = len(
-        pkt
-    )
-
-    # ========================================================
     # L2
-    # ========================================================
-
     if Ether in pkt:
-
-        eth = pkt[
-            Ether
-        ]
-
-        row[
-            "src_mac"
-        ] = eth.src
-
-        row[
-            "dst_mac"
-        ] = eth.dst
-
-        row[
-            "eth_type"
-        ] = int(
-            eth.type
-        )
+        eth = pkt[Ether]
+        row["src_mac"] = eth.src
+        row["dst_mac"] = eth.dst
+        row["eth_type"] = int(eth.type)
 
     if Dot1Q in pkt:
-
-        vlan = pkt[
-            Dot1Q
-        ]
-
-        row[
-            "vlan_id"
-        ] = int(
-            vlan.vlan
-        )
-
-        row[
-            "vlan_priority"
-        ] = int(
-            vlan.prio
-        )
-
+        vlan = pkt[Dot1Q]
+        row["vlan_id"] = int(vlan.vlan)
+        row["vlan_priority"] = int(vlan.prio)
         # With a VLAN tag the real upper-layer type
         # sits inside the Dot1Q header.
+        row["eth_type"] = int(vlan.type)
 
-        row[
-            "eth_type"
-        ] = int(
-            vlan.type
-        )
-
-    # ========================================================
     # L3
-    # ========================================================
-
     if IP in pkt:
-
-        ip = pkt[
-            IP
-        ]
-
-        row[
-            "ip_version"
-        ] = 4
-
-        row[
-            "src_ip"
-        ] = ip.src
-
-        row[
-            "dst_ip"
-        ] = ip.dst
-
-        tos = int(
-            ip.tos
-        )
-
-        row[
-            "ip_dscp"
-        ] = (
-            tos >> 2
-        )
-
-        row[
-            "ip_ecn"
-        ] = (
-            tos & 0b11
-        )
-
-        row[
-            "ip_total_length"
-        ] = int(
-            ip.len
-        )
-
-        row[
-            "ip_id"
-        ] = int(
-            ip.id
-        )
-
-        flags = int(
-            ip.flags
-        )
-
-        row[
-            "ip_df"
-        ] = int(
-            bool(
-                flags & 0b010
-            )
-        )
-
-        row[
-            "ip_mf"
-        ] = int(
-            bool(
-                flags & 0b001
-            )
-        )
-
-        row[
-            "fragment_offset"
-        ] = int(
-            ip.frag
-        )
-
-        row[
-            "ttl"
-        ] = int(
-            ip.ttl
-        )
-
-        row[
-            "ip_protocol"
-        ] = int(
-            ip.proto
-        )
-
-        row[
-            "ip_header_length"
-        ] = (
-            int(
-                ip.ihl
-            )
-            * 4
-        )
-
-        row[
-            "ip_checksum"
-        ] = (
-            int(
-                ip.chksum
-            )
+        ip = pkt[IP]
+        row["ip_version"] = 4
+        row["src_ip"] = ip.src
+        row["dst_ip"] = ip.dst
+        tos = int(ip.tos)
+        row["ip_dscp"] = (tos >> 2)
+        row["ip_ecn"] = (tos & 0b11)
+        row["ip_total_length"] = int(ip.len)
+        row["ip_id"] = int(ip.id)
+        flags = int(ip.flags)
+        row["ip_df"] = int(bool(flags & 0b010))
+        row["ip_mf"] = int(bool(flags & 0b001))
+        row["fragment_offset"] = int(ip.frag)
+        row["ttl"] = int(ip.ttl)
+        row["ip_protocol"] = int(ip.proto)
+        row["ip_header_length"] = (int(ip.ihl) * 4)
+        row["ip_checksum"] = (
+            int(ip.chksum)
             if ip.chksum is not None
             else None
         )
-
-        valid = ipv4_checksum_valid(
-            ip
-        )
-
-        row[
-            "ip_checksum_valid"
-        ] = (
+        valid = ipv4_checksum_valid(ip)
+        row["ip_checksum_valid"] = (
             None
             if valid is None
-            else int(
-                valid
-            )
+            else int(valid)
         )
 
     elif IPv6 in pkt:
-
-        ip6 = pkt[
-            IPv6
-        ]
-
-        row[
-            "ip_version"
-        ] = 6
-
-        row[
-            "src_ip"
-        ] = ip6.src
-
-        row[
-            "dst_ip"
-        ] = ip6.dst
-
-        tc = int(
-            ip6.tc
-        )
-
-        row[
-            "ip_dscp"
-        ] = (
-            tc >> 2
-        )
-
-        row[
-            "ip_ecn"
-        ] = (
-            tc & 0b11
-        )
-
+        ip6 = pkt[IPv6]
+        row["ip_version"] = 6
+        row["src_ip"] = ip6.src
+        row["dst_ip"] = ip6.dst
+        tc = int(ip6.tc)
+        row["ip_dscp"] = (tc >> 2)
+        row["ip_ecn"] = (tc & 0b11)
         # IPv6 payload length excludes the 40-byte
         # base IPv6 header.
-
-        row[
-            "ip_total_length"
-        ] = (
-            40
-            + int(
-                ip6.plen
-            )
-        )
-
+        row["ip_total_length"] = (40 + int(ip6.plen))
         # IPv6 Hop Limit is the TTL equivalent.
-
-        row[
-            "ttl"
-        ] = int(
-            ip6.hlim
-        )
-
-        row[
-            "ip_protocol"
-        ] = int(
-            ip6.nh
-        )
-
+        row["ttl"] = int(ip6.hlim)
+        row["ip_protocol"] = int(ip6.nh)
         # IPv6 base header has fixed length.
-
-        row[
-            "ip_header_length"
-        ] = 40
-
+        row["ip_header_length"] = 40
         # IPv6 has no IPv4-style:
         #
         #     header checksum
@@ -702,232 +510,63 @@ def parse_packet(pkt, packet_id):
 
     # ========================================================
     # MAC-IP consistency
-    #
     # This must happen AFTER:
-    #
     #     src_mac
     #     src_ip
-    #
     # have been extracted.
     # ========================================================
+    mac_ip_info = update_mac_ip_consistency(row["src_mac"], row["src_ip"])
+    row["src_ip_mac_consistent"] = mac_ip_info["src_ip_mac_consistent"]
+    row["src_ip_mac_seen_mac_count"] = mac_ip_info["src_ip_mac_seen_mac_count"]
+    row["src_mac_ip_seen_ip_count"] = mac_ip_info["src_mac_ip_seen_ip_count"]
+    row["src_mac_ip_spoof_suspect"] = mac_ip_info["src_mac_ip_spoof_suspect"]
 
-    mac_ip_info = update_mac_ip_consistency(
-        row[
-            "src_mac"
-        ],
-        row[
-            "src_ip"
-        ],
-    )
-
-    row[
-        "src_ip_mac_consistent"
-    ] = mac_ip_info[
-        "src_ip_mac_consistent"
-    ]
-
-    row[
-        "src_ip_mac_seen_mac_count"
-    ] = mac_ip_info[
-        "src_ip_mac_seen_mac_count"
-    ]
-
-    row[
-        "src_mac_ip_seen_ip_count"
-    ] = mac_ip_info[
-        "src_mac_ip_seen_ip_count"
-    ]
-
-    row[
-        "src_mac_ip_spoof_suspect"
-    ] = mac_ip_info[
-        "src_mac_ip_spoof_suspect"
-    ]
-
-    # ========================================================
     # L4
-    # ========================================================
-
     if TCP in pkt:
-
-        tcp = pkt[
-            TCP
-        ]
-
-        row[
-            "l4_protocol"
-        ] = "TCP"
-
-        row[
-            "src_port"
-        ] = int(
-            tcp.sport
-        )
-
-        row[
-            "dst_port"
-        ] = int(
-            tcp.dport
-        )
-
-        row[
-            "tcp_window"
-        ] = int(
-            tcp.window
-        )
-
-        row[
-            "tcp_header_length"
-        ] = (
-            int(
-                tcp.dataofs
-            )
-            * 4
-        )
-
-        row[
-            "l4_checksum"
-        ] = (
-            int(
-                tcp.chksum
-            )
+        tcp = pkt[TCP]
+        row["l4_protocol"] = "TCP"
+        row["src_port"] = int(tcp.sport)
+        row["dst_port"] = int(tcp.dport)
+        row["tcp_window"] = int(tcp.window)
+        row["tcp_header_length"] = (int(tcp.dataofs) * 4)
+        row["l4_checksum"] = (int(tcp.chksum)
             if tcp.chksum is not None
             else None
         )
-
-        flags = int(
-            tcp.flags
-        )
-
-        row[
-            "tcp_fin"
-        ] = int(
-            bool(
-                flags & 0x01
-            )
-        )
-
-        row[
-            "tcp_syn"
-        ] = int(
-            bool(
-                flags & 0x02
-            )
-        )
-
-        row[
-            "tcp_rst"
-        ] = int(
-            bool(
-                flags & 0x04
-            )
-        )
-
-        row[
-            "tcp_psh"
-        ] = int(
-            bool(
-                flags & 0x08
-            )
-        )
-
-        row[
-            "tcp_ack"
-        ] = int(
-            bool(
-                flags & 0x10
-            )
-        )
-
-        row[
-            "tcp_urg"
-        ] = int(
-            bool(
-                flags & 0x20
-            )
-        )
-
+        flags = int(tcp.flags)
+        row["tcp_fin"] = int(bool(flags & 0x01))
+        row["tcp_syn"] = int(bool(flags & 0x02))
+        row["tcp_rst"] = int(bool(flags & 0x04))
+        row["tcp_psh"] = int(bool(flags & 0x08))
+        row["tcp_ack"] = int(bool(flags & 0x10))
+        row["tcp_urg"] = int(bool(flags & 0x20))
     elif UDP in pkt:
-
-        udp = pkt[
-            UDP
-        ]
-
-        row[
-            "l4_protocol"
-        ] = "UDP"
-
-        row[
-            "src_port"
-        ] = int(
-            udp.sport
-        )
-
-        row[
-            "dst_port"
-        ] = int(
-            udp.dport
-        )
-
-        row[
-            "l4_checksum"
-        ] = (
-            int(
-                udp.chksum
-            )
+        udp = pkt[UDP]
+        row["l4_protocol"] = "UDP"
+        row["src_port"] = int(udp.sport)
+        row["dst_port"] = int(udp.dport)
+        row["l4_checksum"] = (
+            int(udp.chksum)
             if udp.chksum is not None
             else None
         )
-
         # TCP-only fields remain None.
-
     elif ICMP in pkt:
-
-        row[
-            "l4_protocol"
-        ] = "ICMP"
-
+        row["l4_protocol"] = "ICMP"
         # ICMP has no TCP/UDP ports.
-
-    elif (
-        IPv6 in pkt
-        and int(
-            pkt[
-                IPv6
-            ].nh
-        ) == 58
-    ):
-
-        row[
-            "l4_protocol"
-        ] = "ICMPv6"
-
+    elif (IPv6 in pkt and int(pkt[IPv6].nh) == 58):
+        row["l4_protocol"] = "ICMPv6"
         # ICMPv6 also has no TCP/UDP ports.
-
-    elif row[
-        "ip_version"
-    ] is not None:
-
-        row[
-            "l4_protocol"
-        ] = "OTHER"
-
-    valid = l4_checksum_valid(
-        pkt
-    )
-
-    row[
-        "l4_checksum_valid"
-    ] = (
+    elif row["ip_version"] is not None:
+        row["l4_protocol"] = "OTHER"
+    valid = l4_checksum_valid(pkt)
+    row["l4_checksum_valid"] = (
         None
         if valid is None
-        else int(
-            valid
-        )
+        else int(valid)
     )
-
     return row
-
+#-------------------------------------------------until here screenshot
 
 # ============================================================
 # PCAP reading

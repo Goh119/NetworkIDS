@@ -509,33 +509,25 @@ function resetModal() {
     relatedPacketsLoadingForFlow = null;
 }
 
-// Open the modal and load the selected flow details.
+// Open the modal and load the selected flow details. ------------------screenshot
 async function openFlowModal(flowId, tableBadge) {
     const id = String(flowId);
     activeFlowId = id;
-
     resetModal();
-
     getElement("flowModal").classList.remove("hidden");
     document.body.style.overflow = "hidden";
-
     getElement("modalFlowTime").textContent = "Loading flow...";
     getElement("flowInformation").textContent = "Loading...";
     getElement("modalPrediction").textContent = "-";
     getElement("modalProbability").textContent = "-";
-
     try {
         const data = await api(`/api/flow/${encodeURIComponent(id)}`);
-
         // Prevent an old response from replacing another flow's details.
         if (activeFlowId !== id) return;
-
         const f = data.flow;
-
         getElement("modalFlowTime").textContent = timestamp(f.timestamp);
         getElement("modalPrediction").textContent = display(f.prediction);
         getElement("modalProbability").textContent = probability(f.attack_probability);
-
         appendDetails("flowInformation", [
             ["Timestamp", timestamp(f.timestamp)],
             ["Source IP", display(f.src_ip)],
@@ -553,27 +545,21 @@ async function openFlowModal(flowId, tableBadge) {
             ["ACK Count", number(f.ack_count)],
             ["RST Count", number(f.rst_count)]
         ]);
-
         renderIntegrityLabels(f.integrity_explanation || {
-            integrity_state: f.integrity_state,
-            triggered_rules: [],
-            additional_indicators: []
+            integrity_state: f.integrity_state, triggered_rules: [], additional_indicators: []
         });
-
         // Load related packets without delaying the integrity labels.
         void fetchRelatedPackets(id);
-
     } catch (err) {
         if (activeFlowId === id) {
             getElement("integrityLabels").textContent = err.message;
-
             if (getElement("flowInformation").textContent === "Loading...") {
                 getElement("flowInformation").textContent = err.message;
             }
         }
     }
 }
-
+//------------------------until here screenshot
 // Display the triggered integrity rules and indicators.
 function renderIntegrityLabels(result) {
     const root = getElement("integrityLabels");
@@ -715,7 +701,7 @@ function renderPackets(packets) {
     }
 }
 
-// Display SHAP feature contributions for a flow.
+// Display SHAP feature contributions for a flow. -------------screenshot
 function renderShap(explanation) {
     getElement("shapLoading").classList.add("hidden");
 

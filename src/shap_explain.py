@@ -1212,42 +1212,18 @@ def get_attack_probability(
 # ============================================================
 # SHAP output handling
 # ============================================================
-
-def extract_attack_values(
-    shap_output,
-    attack_class_index,
-):
+#----------------------------screenshot
+def extract_attack_values(shap_output, attack_class_index):
     """
     Extract SHAP values for the configured Attack class.
-
-    Supported formats:
-
-        (samples, features, classes)
-
-    or:
-
-        (samples, features)
-
-    Returns:
-
-        (samples, features)
+    Supported formats: (samples, features, classes)
+    or: (samples, features)
+    Returns: (samples, features)
     """
-
-    values = np.asarray(
-        shap_output.values
-    )
-
-    # --------------------------------------------------------
+    values = np.asarray(shap_output.values)
     # Multi-output classifier
-    # --------------------------------------------------------
-
     if values.ndim == 3:
-
-        if (
-            attack_class_index
-            >= values.shape[2]
-        ):
-
+        if (attack_class_index >= values.shape[2]):
             raise ValueError(
                 "Attack class index is outside "
                 "the SHAP output dimensions.\n"
@@ -1256,26 +1232,16 @@ def extract_attack_values(
                 f"SHAP shape  : "
                 f"{values.shape}"
             )
+        return values[:, :, attack_class_index]
 
-        return values[
-            :,
-            :,
-            attack_class_index
-        ]
-
-    # --------------------------------------------------------
     # Single-output SHAP representation
-    # --------------------------------------------------------
-
     if values.ndim == 2:
-
         return values
-
     raise ValueError(
         "Unexpected SHAP value shape: "
         f"{values.shape}"
     )
-
+#-------------------------until here screenshot
 
 # ============================================================
 
@@ -1366,66 +1332,22 @@ def extract_attack_base_values(
 # ============================================================
 # Additivity validation
 # ============================================================
-
-def check_additivity(
-    shap_values_attack,
-    base_values_attack,
-    model,
-    X_data,
-    attack_class_index,
-):
+#----------------------------------------------------------screenshot
+def check_additivity(shap_values_attack, base_values_attack, model, X_data, attack_class_index):
     """
-    Verify:
-
-        base value + sum(SHAP values)
-
-    approximately equals:
-
-        P(Attack)
-
+    Verify: base value + sum(SHAP values)
+    approximately equals: P(Attack)
     for the same Random Forest prediction.
     """
+    model_probability = (get_attack_probability(model, X_data, attack_class_index))
+    reconstructed_probability = (base_values_attack + shap_values_attack.sum(axis=1))
+    discrepancy = np.abs(reconstructed_probability - model_probability)
+    max_discrepancy = float(discrepancy.max())
+    mean_discrepancy = float(discrepancy.mean())
+    passed = (max_discrepancy <= ADDITIVITY_TOLERANCE)
 
-    model_probability = (
-        get_attack_probability(
-            model,
-            X_data,
-            attack_class_index,
-        )
-    )
-
-    reconstructed_probability = (
-        base_values_attack
-        +
-        shap_values_attack.sum(
-            axis=1
-        )
-    )
-
-    discrepancy = np.abs(
-        reconstructed_probability
-        - model_probability
-    )
-
-    max_discrepancy = float(
-        discrepancy.max()
-    )
-
-    mean_discrepancy = float(
-        discrepancy.mean()
-    )
-
-    passed = (
-        max_discrepancy
-        <= ADDITIVITY_TOLERANCE
-    )
-
-    return (
-        passed,
-        max_discrepancy,
-        mean_discrepancy,
-    )
-
+    return (passed, max_discrepancy, mean_discrepancy)
+#---------------------------------until here screenshot
 
 # ============================================================
 # Build a local SHAP explanation
