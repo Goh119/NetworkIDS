@@ -83,12 +83,9 @@ def _time(timestamp):
         return dt.strftime('%Y-%m-%d %H:%M:%S MYT')
     except (ValueError, OverflowError, TypeError): return 'Not available'
 
-
 def _code(rule): return str(rule).split('_', 1)[0]
 
-
 def _para(s, style): return Paragraph(escape(_text(s)).replace('\n', '<br/>'), style)
-
 
 def _footer(canvas, doc):
     canvas.saveState()
@@ -100,7 +97,6 @@ def _footer(canvas, doc):
     canvas.drawString(19*mm, 12*mm, 'NetworkIDS  |  Offline network traffic analysis')
     canvas.drawRightString(width-19*mm, 12*mm, f'Page {doc.page}')
     canvas.restoreState()
-
 
 def _table(rows, widths, *, header=True, font=8.1):
     t = Table(rows, colWidths=widths, hAlign='LEFT', repeatRows=1 if header else 0)
@@ -124,7 +120,6 @@ def _table(rows, widths, *, header=True, font=8.1):
     t.setStyle(TableStyle(commands))
     return t
 
-#------------------screenshot
 def build_security_report(output, summary, overview, top_attacks):
     """Write PDF into a file-like object. Values are taken from existing analysis."""
     from reportlab.lib.pagesizes import A4

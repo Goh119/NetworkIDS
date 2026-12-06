@@ -1,6 +1,4 @@
 """
-NetworkIDS - Packet Integrity Checker
-
 Processes one or more packet-level feature CSV files sequentially.
 No intermediate combined packet-feature CSV is created.
 
@@ -16,16 +14,13 @@ Rules:
     T1-T3: Strong protocol/header integrity violations
     S1-S6: Suspicious packet/header patterns
     S7:    Invalid L4 checksum indicator only
-
 S1 definition:
     Detect IPv4 packets with TTL between 1 and 5 inclusive,
     excluding multicast destinations. This is a heuristic indicator,
     not proof of packet tampering.
-
 S2 exceptions:
     Exclude source address 0.0.0.0 for IPv4 and :: for IPv6
     from MAC-IP consistency evaluation.
-
 State priority:
     Tampered > Suspicious > Intact
 """
@@ -34,32 +29,15 @@ from pathlib import Path
 import argparse
 import json
 import sys
-
 import pandas as pd
 
-
-# ============================================================
 # Project import
-# ============================================================
-
-sys.path.append(
-    str(Path(__file__).resolve().parents[1])
-)
-
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 import src.config as config
 
-
-# ============================================================
 # Configuration
-# ============================================================
-
 INPUT_FILE = config.PACKET_FEATURES_FILE
-
-INTEGRITY_DIR = (
-    Path(__file__).resolve().parents[1]
-    / "integrity_checker"
-)
-
+INTEGRITY_DIR = (Path(__file__).resolve().parents[1] / "integrity_checker")
 OUTPUT_FILE = INTEGRITY_DIR / "packet_integrity.csv"
 METADATA_FILE = INTEGRITY_DIR / "integrity_metadata.json"
 SUMMARY_FILE = INTEGRITY_DIR / "integrity_summary.txt"
@@ -69,11 +47,7 @@ EXAMPLES_FILE = INTEGRITY_DIR / "integrity_examples.csv"
 CHUNK_SIZE = 1_000_000
 MAX_EXAMPLES_PER_RULE = 5
 
-
-# ============================================================
 # Required packet-level columns
-# ============================================================
-
 NEEDED_COLUMNS = [
     "packet_id",
     "timestamp",
@@ -113,17 +87,12 @@ NEEDED_COLUMNS = [
     "tcp_urg",
 ]
 
-
-# ============================================================
 # Rule definitions
-# ============================================================
-
 TAMPERED_RULES = [
     "T1_invalid_ip_checksum",
     "T2_fragmentation_contradiction",
     "T3_invalid_ip_header_length",
 ]
-
 SUSPICIOUS_RULES = [
     "S1_ttl_anomaly",
     "S2_mac_ip_inconsistency",
@@ -132,35 +101,16 @@ SUSPICIOUS_RULES = [
     "S5_fin_rst",
     "S6_null_tcp",
 ]
-
 INDICATOR_RULES = [
     "S7_invalid_l4_checksum",
 ]
+ALL_RULES = (TAMPERED_RULES + SUSPICIOUS_RULES + INDICATOR_RULES)
+STATES = ["Intact", "Suspicious", "Tampered"]
 
-ALL_RULES = (
-    TAMPERED_RULES
-    + SUSPICIOUS_RULES
-    + INDICATOR_RULES
-)
-
-STATES = [
-    "Intact",
-    "Suspicious",
-    "Tampered",
-]
-
-
-# ============================================================
 # Utility functions
-# ============================================================
-
 def ensure_output_directory():
     """Create the integrity checker output directory."""
-    INTEGRITY_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
+    INTEGRITY_DIR.mkdir(parents=True, exist_ok=True)
 
 def new_state_counts():
     """Create zeroed integrity-state counters."""
@@ -169,14 +119,12 @@ def new_state_counts():
         for state in STATES
     }
 
-
 def new_rule_counts():
     """Create zeroed rule counters."""
     return {
         rule: 0
         for rule in ALL_RULES
     }
-
 
 def new_example_store():
     """Create per-rule example storage."""
@@ -185,24 +133,17 @@ def new_example_store():
         for rule in ALL_RULES
     }
 
-
 def validate_input(path):
     """
-    Check that an input file exists and includes every required
-    packet-level feature column.
+    Check that an input file exists and includes every required packet-level feature column.
     """
-
     if not path.exists():
         raise FileNotFoundError(
             "Packet feature file not found:\n"
             f"{path}"
         )
 
-    header = pd.read_csv(
-        path,
-        nrows=0,
-    )
-
+    header = pd.read_csv(path, nrows=0)
     missing_columns = [
         column
         for column in NEEDED_COLUMNS
@@ -221,11 +162,7 @@ def validate_input(path):
 
     return len(header.columns)
 
-
-# ============================================================
 # Integrity rules
-# ============================================================
-
 def apply_rules(chunk):
     """
     Apply packet/header integrity rules to one DataFrame chunk.
@@ -383,24 +320,14 @@ def apply_rules(chunk):
     indicators.loc[chunk["S7_invalid_l4_checksum"].eq(1)] = "Invalid L4 checksum"
     chunk["integrity_indicators"] = (indicators.replace("", "None"))
 
-    return chunk
-#-------------------------------until here screenshot
+    return CHUNK_SIZE
 
-# ============================================================
 # Example collection
-# ============================================================
-
-def collect_rule_examples(
-    chunk,
-    examples_per_rule,
-):
+def collect_rule_examples(chunk, examples_per_rule):
     """
     Collect up to MAX_EXAMPLES_PER_RULE examples for every rule.
-
-    A packet may appear more than once if it triggers multiple
-    rules. The example_rule column identifies the rule being shown.
+    A packet may appear more than once if it triggers multiple rules. The example_rule column identifies the rule being shown.
     """
-
     example_columns = [
         "source_file",
         "packet_id",
@@ -417,173 +344,93 @@ def collect_rule_examples(
     ] + ALL_RULES
 
     for rule in ALL_RULES:
-        current_count = len(
-            examples_per_rule[rule]
-        )
-
+        current_count = len(examples_per_rule[rule])
         if current_count >= MAX_EXAMPLES_PER_RULE:
             continue
 
         mask = chunk[rule].eq(1)
-
         if not mask.any():
             continue
 
-        remaining = (
-            MAX_EXAMPLES_PER_RULE
-            - current_count
-        )
-
-        selected = (
-            chunk.loc[
-                mask,
-                example_columns,
-            ]
-            .head(remaining)
-            .copy()
-        )
-
+        remaining = (MAX_EXAMPLES_PER_RULE - current_count)
+        selected = (chunk.loc[mask, example_columns].head(remaining).copy())
         if selected.empty:
             continue
 
-        selected.insert(
-            0,
-            "example_rule",
-            rule,
-        )
-
-        examples_per_rule[rule].extend(
-            selected.to_dict("records")
-        )
-
+        selected.insert(0, "example_rule", rule)
+        examples_per_rule[rule].extend(selected.to_dict("records"))
 
 def flatten_examples(examples_per_rule):
     """Flatten the per-rule sample store into one list."""
     examples = []
-
     for rule in ALL_RULES:
-        examples.extend(
-            examples_per_rule[rule]
-        )
+        examples.extend(examples_per_rule[rule])
 
     return examples
 
-
-# ============================================================
 # Main
-# ============================================================
-
 def main():
-
     parser = argparse.ArgumentParser(
         description=(
             "Run the NetworkIDS packet integrity checker "
             "on one or more packet feature CSV files."
         )
     )
-
     parser.add_argument(
-        "--input",
-        nargs="+",
-        default=None,
+        "--input", nargs="+", default=None,
         help=(
             "One or more packet feature CSV files. "
             "Defaults to config.PACKET_FEATURES_FILE."
         ),
     )
-
     parser.add_argument(
-        "--limit",
-        type=int,
-        default=None,
+        "--limit", type=int, default=None,
         help=(
             "Maximum total number of packets to process "
             "across all input files."
         ),
     )
-
     args = parser.parse_args()
 
-    # --------------------------------------------------------
     # Resolve input paths
-    # --------------------------------------------------------
-
     input_files = (
         [Path(path) for path in args.input]
         if args.input
         else [Path(INPUT_FILE)]
     )
-
     if args.limit is not None and args.limit <= 0:
-        raise ValueError(
-            "--limit must be greater than 0."
-        )
+        raise ValueError("--limit must be greater than 0.")
 
     ensure_output_directory()
-
     print("=" * 70)
     print("NetworkIDS - Packet Integrity Checker")
     print("=" * 70)
+    print(f"Input files: {len(input_files)}")
 
-    print(
-        f"Input files: {len(input_files)}"
-    )
+    for index, path in enumerate(input_files, start=1):
+        print(f"  [{index}] {path}")
 
-    for index, path in enumerate(
-        input_files,
-        start=1,
-    ):
-        print(
-            f"  [{index}] {path}"
-        )
-
-    print(
-        f"Chunk size: {CHUNK_SIZE:,}"
-    )
-
-    print(
-        f"Output    : {INTEGRITY_DIR}"
-    )
-
+    print(f"Chunk size: {CHUNK_SIZE:,}")
+    print(f"Output    : {INTEGRITY_DIR}")
     print(
         "Examples  : "
         f"{MAX_EXAMPLES_PER_RULE} per rule "
         f"({len(ALL_RULES) * MAX_EXAMPLES_PER_RULE} maximum)"
     )
-
-    print(
-        "S1 rule   : IPv4 TTL 1-5; multicast destinations excluded"
-    )
-
-    print(
-        "S2 rule   : unspecified source addresses excluded"
-    )
+    print("S1 rule   : IPv4 TTL 1-5; multicast destinations excluded")
+    print("S2 rule   : unspecified source addresses excluded")
 
     if args.limit is not None:
-        print(
-            f"Limit     : {args.limit:,} total packets"
-        )
+        print(f"Limit     : {args.limit:,} total packets")
     else:
-        print(
-            "Limit     : whole input set"
-        )
+        print("Limit     : whole input set")
 
     print()
 
-    # --------------------------------------------------------
     # Step 1: Validate every input before replacing outputs
-    # --------------------------------------------------------
-
-    print(
-        "[1/3] Validating packet feature inputs..."
-    )
-
-    for index, path in enumerate(
-        input_files,
-        start=1,
-    ):
+    print("[1/3] Validating packet feature inputs...")
+    for index, path in enumerate(input_files, start=1):
         column_count = validate_input(path)
-
         print(
             f"  [{index}/{len(input_files)}] "
             f"{path.name} | "
@@ -591,19 +438,13 @@ def main():
             f"schema: OK"
         )
 
-    # --------------------------------------------------------
     # Initialize aggregate counters
-    # --------------------------------------------------------
-
     rule_counts = new_rule_counts()
     state_counts = new_state_counts()
-
     processed = 0
     chunk_number = 0
-
     files_processed = []
     per_file_stats = {}
-
     examples_per_rule = new_example_store()
 
     if OUTPUT_FILE.exists():
@@ -612,46 +453,24 @@ def main():
     first_write = True
     stop_processing = False
 
-    # --------------------------------------------------------
     # Step 2: Process files sequentially in chunks
-    # --------------------------------------------------------
-
     print()
-    print(
-        "[2/3] Applying integrity rules..."
-    )
-
-    for file_index, input_path in enumerate(
-        input_files,
-        start=1,
-    ):
-
+    print("[2/3] Applying integrity rules...")
+    for file_index, input_path in enumerate(input_files, start=1):
         if stop_processing:
             break
-
         file_processed = 0
         file_rule_counts = new_rule_counts()
         file_state_counts = new_state_counts()
-
         print()
         print(
             f"--- File {file_index}/{len(input_files)}: "
             f"{input_path.name} ---"
         )
-
-        reader = pd.read_csv(
-            input_path,
-            usecols=NEEDED_COLUMNS,
-            chunksize=CHUNK_SIZE,
-            low_memory=False,
-        )
+        reader = pd.read_csv(input_path, usecols=NEEDED_COLUMNS, chunksize=CHUNK_SIZE, low_memory=False)
 
         for chunk in reader:
-
-            # -----------------------------------------------
             # Respect the total packet limit
-            # -----------------------------------------------
-
             if args.limit is not None:
                 remaining = args.limit - processed
 
@@ -666,61 +485,30 @@ def main():
                 break
 
             # Keep input provenance because packet_id can repeat.
-            chunk.insert(
-                0,
-                "source_file",
-                input_path.name,
-            )
-
+            chunk.insert(0, "source_file", input_path.name)
             # Apply packet-level integrity rules.
             chunk = apply_rules(chunk)
-
             rows = len(chunk)
-
             processed += rows
             file_processed += rows
             chunk_number += 1
 
-            # -----------------------------------------------
             # Update rule counters
-            # -----------------------------------------------
-
             for rule in ALL_RULES:
-                count = int(
-                    chunk[rule].sum()
-                )
-
+                count = int(chunk[rule].sum())
                 rule_counts[rule] += count
                 file_rule_counts[rule] += count
 
-            # -----------------------------------------------
             # Update state counters
-            # -----------------------------------------------
-
             for state in STATES:
-                count = int(
-                    (
-                        chunk["integrity_state"]
-                        == state
-                    ).sum()
-                )
-
+                count = int((chunk["integrity_state"] == state).sum())
                 state_counts[state] += count
                 file_state_counts[state] += count
 
-            # -----------------------------------------------
             # Collect rule-specific examples
-            # -----------------------------------------------
+            collect_rule_examples(chunk, examples_per_rule)
 
-            collect_rule_examples(
-                chunk,
-                examples_per_rule,
-            )
-
-            # -----------------------------------------------
             # Append output chunk
-            # -----------------------------------------------
-
             chunk.to_csv(
                 OUTPUT_FILE,
                 mode=(
@@ -728,98 +516,56 @@ def main():
                     if first_write
                     else "a"
                 ),
-                header=first_write,
-                index=False,
+                header=first_write, index=False,
             )
-
             first_write = False
-
             print(
                 f"  chunk {chunk_number:3d} | "
                 f"file packets {file_processed:>12,} | "
                 f"total {processed:>12,}"
             )
-
-            if (
-                args.limit is not None
-                and processed >= args.limit
-            ):
+            if (args.limit is not None and processed >= args.limit):
                 stop_processing = True
                 break
 
-        # -----------------------------------------------
         # Per-file statistics
-        # -----------------------------------------------
-
-        files_processed.append(
-            str(input_path.resolve())
-        )
-
+        files_processed.append(str(input_path.resolve()))
         per_file_stats[input_path.name] = {
-            "input_file": str(
-                input_path.resolve()
-            ),
-            "packets_processed": int(
-                file_processed
-            ),
+            "input_file": str(input_path.resolve()),
+            "packets_processed": int(file_processed),
             "state_counts": {
-                state: int(
-                    file_state_counts[state]
-                )
+                state: int(file_state_counts[state])
                 for state in STATES
             },
             "rule_counts": {
-                rule: int(
-                    file_rule_counts[rule]
-                )
+                rule: int(file_rule_counts[rule])
                 for rule in ALL_RULES
             },
         }
 
-        if (
-            args.limit is not None
-            and processed >= args.limit
-        ):
+        if (args.limit is not None and processed >= args.limit):
             break
 
-    # --------------------------------------------------------
     # Check processing result
-    # --------------------------------------------------------
-
     if processed == 0:
-        raise RuntimeError(
-            "No packets were processed."
-        )
+        raise RuntimeError("No packets were processed.")
+    examples = flatten_examples(examples_per_rule)
 
-    examples = flatten_examples(
-        examples_per_rule
-    )
-
-    # --------------------------------------------------------
     # Aggregate rule counts
-    # --------------------------------------------------------
-
     rule_rows = []
-
     for rule in ALL_RULES:
-
         if rule in TAMPERED_RULES:
             severity = "Tampered"
-
         elif rule in SUSPICIOUS_RULES:
             severity = "Suspicious"
-
         else:
             severity = "Indicator"
 
         count = rule_counts[rule]
-
-        percentage = (
-            count / processed * 100
+        percentage = (count / processed * 100
             if processed
             else 0.0
         )
-
         rule_rows.append({
             "rule": rule,
             "severity": severity,
@@ -830,17 +576,9 @@ def main():
             ),
         })
 
-    pd.DataFrame(
-        rule_rows
-    ).to_csv(
-        RULE_COUNTS_FILE,
-        index=False,
-    )
+    pd.DataFrame(rule_rows).to_csv(RULE_COUNTS_FILE, index=False)
 
-    # --------------------------------------------------------
     # Write per-rule examples
-    # --------------------------------------------------------
-
     example_columns = [
         "example_rule",
         "source_file",
@@ -857,18 +595,9 @@ def main():
         "integrity_indicators",
     ] + ALL_RULES
 
-    pd.DataFrame(
-        examples,
-        columns=example_columns,
-    ).to_csv(
-        EXAMPLES_FILE,
-        index=False,
-    )
+    pd.DataFrame(examples, columns=example_columns).to_csv(EXAMPLES_FILE, index=False)
 
-    # ========================================================
     # Summary report
-    # ========================================================
-
     summary_lines = [
         "NetworkIDS - Packet Integrity Checker",
         "=" * 70,
@@ -882,18 +611,10 @@ def main():
         "-" * 70,
     ]
 
-    for index, path in enumerate(
-        files_processed,
-        start=1,
-    ):
-        summary_lines.append(
-            f"[{index}] {path}"
-        )
+    for index, path in enumerate(files_processed, start=1):
+        summary_lines.append(f"[{index}] {path}")
 
-    # -----------------------------------------------
     # Per-file summary
-    # -----------------------------------------------
-
     summary_lines.extend([
         "",
         "PER-FILE SUMMARY",
@@ -901,32 +622,23 @@ def main():
     ])
 
     for filename, stats in per_file_stats.items():
-
         total = stats["packets_processed"]
-
-        summary_lines.append(
-            f"{filename}: {total:,} packets"
-        )
+        summary_lines.append(f"{filename}: {total:,} packets")
 
         for state in STATES:
             count = stats["state_counts"][state]
-
             percentage = (
                 count / total * 100
                 if total
                 else 0.0
             )
-
             summary_lines.append(
                 f"    {state:<12}: "
                 f"{count:,} "
                 f"({percentage:.4f}%)"
             )
 
-    # -----------------------------------------------
     # Aggregate state summary
-    # -----------------------------------------------
-
     summary_lines.extend([
         "",
         "INTEGRITY STATE - AGGREGATE",
@@ -934,25 +646,19 @@ def main():
     ])
 
     for state in STATES:
-
         count = state_counts[state]
-
         percentage = (
             count / processed * 100
             if processed
             else 0.0
         )
-
         summary_lines.append(
             f"{state:<12}: "
             f"{count:,} "
             f"({percentage:.4f}%)"
         )
 
-    # -----------------------------------------------
     # Aggregate rule frequency
-    # -----------------------------------------------
-
     summary_lines.extend([
         "",
         "RULE FREQUENCY - AGGREGATE",
@@ -960,9 +666,7 @@ def main():
     ])
 
     for rule in ALL_RULES:
-
         count = rule_counts[rule]
-
         percentage = (
             count / processed * 100
             if processed
@@ -971,10 +675,8 @@ def main():
 
         if rule in TAMPERED_RULES:
             severity = "Tampered"
-
         elif rule in SUSPICIOUS_RULES:
             severity = "Suspicious"
-
         else:
             severity = "Indicator"
 
@@ -986,10 +688,7 @@ def main():
             f"examples={len(examples_per_rule[rule])}"
         )
 
-    # -----------------------------------------------
     # Example sampling
-    # -----------------------------------------------
-
     summary_lines.extend([
         "",
         "EXAMPLE SAMPLING",
@@ -1013,10 +712,7 @@ def main():
         "",
     ])
 
-    # -----------------------------------------------
     # S1 handling
-    # -----------------------------------------------
-
     summary_lines.extend([
         "S1 TTL HANDLING",
         "-" * 70,
@@ -1027,10 +723,7 @@ def main():
         "",
     ])
 
-    # -----------------------------------------------
     # S2 handling
-    # -----------------------------------------------
-
     summary_lines.extend([
         "S2 MAC-IP HANDLING",
         "-" * 70,
@@ -1048,10 +741,7 @@ def main():
         "",
     ])
 
-    # -----------------------------------------------
     # S7 handling
-    # -----------------------------------------------
-
     summary_lines.extend([
         "S7 HANDLING",
         "-" * 70,
@@ -1060,10 +750,7 @@ def main():
         "",
     ])
 
-    # -----------------------------------------------
     # State logic and interpretation
-    # -----------------------------------------------
-
     summary_lines.extend([
         "STATE LOGIC",
         "-" * 70,
@@ -1092,10 +779,7 @@ def main():
         "",
     ])
 
-    # -----------------------------------------------
     # Multi-file processing
-    # -----------------------------------------------
-
     summary_lines.extend([
         "MULTI-FILE PROCESSING",
         "-" * 70,
@@ -1105,22 +789,14 @@ def main():
         "",
     ])
 
-    SUMMARY_FILE.write_text(
-        "\n".join(summary_lines),
-        encoding="utf-8",
-    )
+    SUMMARY_FILE.write_text("\n".join(summary_lines), encoding="utf-8")
 
-    # ========================================================
     # Metadata
-    # ========================================================
-
     metadata = {
         "component": "Packet Integrity Checker",
         "input_mode": "multi_file_sequential",
         "input_files": files_processed,
-        "output_directory": str(
-            INTEGRITY_DIR.resolve()
-        ),
+        "output_directory": str(INTEGRITY_DIR.resolve()),
         "packets_processed": int(processed),
         "files_processed": int(len(files_processed)),
         "chunk_size": int(CHUNK_SIZE),
@@ -1129,47 +805,31 @@ def main():
             if args.limit is not None
             else None
         ),
-
-        "max_examples_per_rule": int(
-            MAX_EXAMPLES_PER_RULE
-        ),
-        "maximum_possible_examples": int(
-            len(ALL_RULES) * MAX_EXAMPLES_PER_RULE
-        ),
+        "max_examples_per_rule": int(MAX_EXAMPLES_PER_RULE),
+        "maximum_possible_examples": int(len(ALL_RULES) * MAX_EXAMPLES_PER_RULE),
 
         "tampered_rules": TAMPERED_RULES,
         "suspicious_rules": SUSPICIOUS_RULES,
         "indicator_rules": INDICATOR_RULES,
 
-        "state_priority": [
-            "Tampered",
-            "Suspicious",
-            "Intact",
-        ],
-
+        "state_priority": ["Tampered", "Suspicious", "Intact"],
         "state_counts": {
             state: int(state_counts[state])
             for state in STATES
         },
-
         "rule_counts": {
             rule: int(rule_counts[rule])
             for rule in ALL_RULES
         },
-
         "examples_stored_per_rule": {
             rule: len(examples_per_rule[rule])
             for rule in ALL_RULES
         },
-
         "total_examples_stored": int(len(examples)),
         "per_file_stats": per_file_stats,
-
         "state_logic": {
             "Tampered": "At least one T1-T3 rule.",
-            "Suspicious": (
-                "No T1-T3 rule, but at least one S1-S6 rule."
-            ),
+            "Suspicious": ("No T1-T3 rule, but at least one S1-S6 rule."),
             "Intact": "No T1-T3 or S1-S6 violations.",
             "S7": (
                 "Invalid L4 checksum is an indicator only "
@@ -1206,51 +866,28 @@ def main():
             "Packet-level MAC-IP consistency fields "
             "generated by packet_parser.py."
         ),
-
         "mac_ip_tracking_scope": (
             "Each capture-processing session is tracked independently; "
             "cross-day MAC-IP history is not maintained."
         ),
-
         "machine_learning_dataset_dependency": False,
         "random_forest_dependency": False,
         "generated_label_dependency": False,
         "combined_intermediate_file_created": False,
 
         "outputs": {
-            "packet_integrity": str(
-                OUTPUT_FILE.resolve()
-            ),
-            "metadata": str(
-                METADATA_FILE.resolve()
-            ),
-            "summary": str(
-                SUMMARY_FILE.resolve()
-            ),
-            "rule_counts": str(
-                RULE_COUNTS_FILE.resolve()
-            ),
-            "examples": str(
-                EXAMPLES_FILE.resolve()
-            ),
+            "packet_integrity": str(OUTPUT_FILE.resolve()),
+            "metadata": str(METADATA_FILE.resolve()),
+            "summary": str(SUMMARY_FILE.resolve()),
+            "rule_counts": str(RULE_COUNTS_FILE.resolve()),
+            "examples": str(EXAMPLES_FILE.resolve()),
         },
     }
 
-    with open(
-        METADATA_FILE,
-        "w",
-        encoding="utf-8",
-    ) as file:
-        json.dump(
-            metadata,
-            file,
-            indent=2,
-        )
+    with open(METADATA_FILE, "w", encoding="utf-8") as file:
+        json.dump(metadata, file, indent=2)
 
-    # ========================================================
     # Console summary
-    # ========================================================
-
     print()
     print("[3/3] Writing reports and metadata...")
     print()
@@ -1258,26 +895,18 @@ def main():
     print("INTEGRITY CHECKER - COMPLETE")
     print("=" * 70)
 
-    print(
-        f"Files processed   : {len(files_processed)}"
-    )
-
-    print(
-        f"Packets processed : {processed:,}"
-    )
-
+    print(f"Files processed   : {len(files_processed)}")
+    print(f"Packets processed : {processed:,}")
     print()
     print("Integrity state:")
 
     for state in STATES:
         count = state_counts[state]
-
         percentage = (
             count / processed * 100
             if processed
             else 0.0
         )
-
         print(
             f"  {state:<12} "
             f"{count:>12,} "
@@ -1286,7 +915,6 @@ def main():
 
     print()
     print("Rule frequency:")
-
     for rule in ALL_RULES:
         print(
             f"  {rule:<38} "
@@ -1295,7 +923,6 @@ def main():
 
     print()
     print("Examples stored:")
-
     for rule in ALL_RULES:
         print(
             f"  {rule:<38} "

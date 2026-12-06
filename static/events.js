@@ -509,7 +509,7 @@ function resetModal() {
     relatedPacketsLoadingForFlow = null;
 }
 
-// Open the modal and load the selected flow details. ------------------screenshot
+// Open the modal and load the selected flow details. *
 async function openFlowModal(flowId, tableBadge) {
     const id = String(flowId);
     activeFlowId = id;
@@ -559,7 +559,7 @@ async function openFlowModal(flowId, tableBadge) {
         }
     }
 }
-//------------------------until here screenshot
+
 // Display the triggered integrity rules and indicators.
 function renderIntegrityLabels(result) {
     const root = getElement("integrityLabels");
@@ -701,7 +701,7 @@ function renderPackets(packets) {
     }
 }
 
-// Display SHAP feature contributions for a flow. -------------screenshot
+// Display SHAP feature contributions for a flow. *
 function renderShap(explanation) {
     getElement("shapLoading").classList.add("hidden");
 

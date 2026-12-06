@@ -1,14 +1,8 @@
 """
-app.py
-------
 NetworkIDS - Flask Dashboard Backend.
-
-Flask FYP prototype for offline PCAP analysis and timed live capture.
-
 Supported runtime modes:
     Upload a PCAP / PCAPNG file.
     Capture traffic from the default active interface for a fixed duration.
-
 Runtime pipeline:
     PCAP
         -> packet_parser.py
@@ -16,15 +10,9 @@ Runtime pipeline:
         -> flow_builder.py
         -> flow_features.csv
         -> Random Forest classification
-
-Packet-level integrity checking is performed independently
-using src.integrity_checker.apply_rules().
-
-SHAP explanations are calculated lazily only when the user
-opens the explanation section for a selected flow.
-
+Packet-level integrity checking is performed independently using src.integrity_checker.apply_rules().
+SHAP explanations are calculated lazily only when the user opens the explanation section for a selected flow.
 Only the latest analysis is retained inside runtime/current/.
-
 No database is used.
 """
 
@@ -47,9 +35,7 @@ from flask import (
     redirect,
     url_for,
 )
-
 from werkzeug.utils import secure_filename
-
 # Project imports
 import src.config as config
 from src.integrity_checker import (
@@ -127,10 +113,7 @@ app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 
 # Ensure directories
-RUNTIME_DIR.mkdir(
-    parents=True,
-    exist_ok=True,
-)
+RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
 
 # Load Random Forest once
 MODEL_FILE = Path(config.RANDOM_FOREST_MODEL_FILE)
@@ -139,27 +122,20 @@ if not MODEL_FILE.exists():
         "Random Forest model not found:\n"
         f"{MODEL_FILE}"
     )
-
 MODEL = joblib.load(MODEL_FILE)
 
 # Validate model
 if hasattr(MODEL, "n_features_in_"):
     if (int(MODEL.n_features_in_)!=len(config.ML_FEATURES)):
-        raise RuntimeError(
-            "Random Forest/config feature-count mismatch."
-        )
+        raise RuntimeError("Random Forest/config feature-count mismatch.")
 
 if hasattr(MODEL, "feature_names_in_"):
     model_features = list(MODEL.feature_names_in_)
     if (model_features!=list(config.ML_FEATURES)):
-        raise RuntimeError(
-            "Random Forest/config feature-order mismatch."
-        )
+        raise RuntimeError("Random Forest/config feature-order mismatch.")
 
 if not hasattr(MODEL,"classes_"):
-    raise RuntimeError(
-        "Random Forest model does not contain classes_."
-    )
+    raise RuntimeError("Random Forest model does not contain classes_.")
 
 MODEL_CLASSES = list(MODEL.classes_)
 if (config.LABEL_ATTACK not in MODEL_CLASSES):
@@ -464,10 +440,7 @@ def capture_live_traffic(duration_seconds, output_path):
     return {"packets": captured_packets, "bytes": captured_bytes, "interface": str(iface)}
 
 # Packet Parser
-def run_packet_parser(
-    pcap_path,
-    output_csv,
-):
+def run_packet_parser(pcap_path, output_csv):
     """
     Run packet_parser.py.
     limit=0 means process the complete capture.
@@ -612,7 +585,7 @@ def run_runtime_integrity(packet_csv, output_csv):
         },
     }
 
-# Random Forest inference ---------------------screenshot
+# Random Forest inference*
 def run_random_forest(flow_csv, output_csv):
     """
     Classify generated flows using the final Random Forest.
@@ -659,51 +632,41 @@ def run_random_forest(flow_csv, output_csv):
     flow_df["attack_probability"] = attack_probabilities
     flow_df.to_csv(output_csv, index=False)
     return flow_df
-#-------------------------------------------until here screenshot
+
 # Analysis summary
 def build_summary(flow_df, integrity_summary, source_name):
     """
     Build runtime dashboard KPI values.
     """
     total_flows = int(len(flow_df))
-
     attack_flows = int(
         (flow_df["prediction_label"] == config.LABEL_ATTACK).sum()
     )
-
     benign_flows = int(
         (flow_df["prediction_label"] == config.LABEL_BENIGN).sum()
     )
-
     attack_rate = (
         attack_flows / total_flows * 100.0
         if total_flows
-
         else 0.0
     )
 
     return {
         "source_name": source_name,
-        "total_packets":
-            integrity_summary["total_packets"],
+        "total_packets": integrity_summary["total_packets"],
         "total_flows": total_flows,
         "attack_flows": attack_flows,
         "benign_flows": benign_flows,
         "attack_rate": attack_rate,
-        "suspicious_packets":
-            integrity_summary["suspicious_packets"],
-        "tampered_packets":
-            integrity_summary["tampered_packets"],
-        "intact_packets":
-            integrity_summary["intact_packets"],
-        "l4_checksum_indicators":
-            integrity_summary["l4_checksum_indicators"],
+        "suspicious_packets": integrity_summary["suspicious_packets"],
+        "tampered_packets":  integrity_summary["tampered_packets"],
+        "intact_packets": integrity_summary["intact_packets"],
+        "l4_checksum_indicators": integrity_summary["l4_checksum_indicators"],
         # Retained for future integrity-rule UI.
-        "integrity_rule_counts":
-            integrity_summary["rule_counts"],
+        "integrity_rule_counts": integrity_summary["rule_counts"],
     }
 
-# Main runtime analysis -------------screenshot
+# Main runtime analysis *
 def analyze_runtime_capture(pcap_path, source_name):
     """
     Run the complete pipeline on a PCAP already stored inside
@@ -756,7 +719,7 @@ def analyze_runtime_capture(pcap_path, source_name):
         APP_STATE["packet_cache"] = {}
 
     return summary
-#---------------------------------------------------------until here screenshot
+
 # Precompute all dashboard results BEFORE making results ready
 def normalized_endpoint_key(ip, port):
     """Normalize endpoints for bidirectional 5-tuple matching."""
@@ -928,73 +891,37 @@ def serialize_flow(row):
     """
     Convert one flow row into dashboard-friendly JSON.
     """
-    src_ip = json_safe(
-        row.get("src_ip")
-    )
-
-    dst_ip = json_safe(
-        row.get("dst_ip")
-    )
-
-    src_port = safe_int(
-        row.get("src_port")
-    )
-
-    dst_port = safe_int(
-        row.get("dst_port")
-    )
-
+    src_ip = json_safe(row.get("src_ip"))
+    dst_ip = json_safe(row.get("dst_ip"))
+    src_port = safe_int(row.get("src_port"))
+    dst_port = safe_int(row.get("dst_port"))
     source = (
         f"{src_ip}:{src_port}"
         if src_port is not None
-
         else str(src_ip)
     )
-
     destination = (
         f"{dst_ip}:{dst_port}"
         if dst_port is not None
-
         else str(dst_ip)
     )
-
     return {
-
-        "flow_id":
-            json_safe(row.get("flow_id")),
-
-        "timestamp":
-            safe_float(row.get("timestamp")),
-
+        "flow_id": json_safe(row.get("flow_id")),
+        "timestamp": safe_float(row.get("timestamp")),
         "source": source,
         "destination": destination,
         "src_ip": src_ip,
         "dst_ip": dst_ip,
         "src_port": src_port,
         "dst_port": dst_port,
-        "protocol":
-            format_protocol(row.get("ip_protocol")),
-
-        "avg_ttl":
-            safe_float(row.get("ttl_mean")),
-
-        "packets":
-            safe_int(row.get("flow_packet_count")),
-
-        "bytes":
-            safe_int(row.get("flow_byte_count")),
-
-        "duration":
-            safe_float(row.get("flow_duration")),
-
-        "prediction":
-            json_safe(row.get("prediction")),
-
-        "attack_probability":
-            safe_float(row.get("attack_probability")),
-
-        "integrity_state":
-            json_safe(row.get("integrity_state")),
+        "protocol": format_protocol(row.get("ip_protocol")),
+        "avg_ttl": safe_float(row.get("ttl_mean")),
+        "packets": safe_int(row.get("flow_packet_count")),
+        "bytes": safe_int(row.get("flow_byte_count")),
+        "duration": safe_float(row.get("flow_duration")),
+        "prediction": json_safe(row.get("prediction")),
+        "attack_probability": safe_float(row.get("attack_probability")),
+        "integrity_state": json_safe(row.get("integrity_state")),
     }
 
 def serialize_flow_details(row):
@@ -1002,55 +929,23 @@ def serialize_flow_details(row):
     More detailed information for the modal popup.
     """
     base = serialize_flow(row)
-
     base.update({
-        "frame_length_mean":
-            safe_float(row.get("frame_length_mean")),
-
-        "ip_total_length_mean":
-            safe_float(row.get("ip_total_length_mean")),
-
-        "ip_version":
-            safe_int(row.get("ip_version")),
-
-        "ip_dscp":
-            safe_float(row.get("ip_dscp")),
-
-        "ip_ecn":
-            safe_float(row.get("ip_ecn")),
-
-        "tcp_window_mean":
-            safe_float(row.get("tcp_window_mean")),
-
-        "forward_packets":
-            safe_int(row.get("forward_packet_count")),
-
-        "reverse_packets":
-            safe_int(row.get("reverse_packet_count")),
-
-        "forward_bytes":
-            safe_int(row.get("forward_byte_count")),
-
-        "reverse_bytes":
-            safe_int(row.get("reverse_byte_count")),
-
-        "syn_count":
-            safe_int(row.get("syn_count")),
-
-        "ack_count":
-            safe_int(row.get("ack_count")),
-
-        "fin_count":
-            safe_int(row.get("fin_count")),
-
-        "rst_count":
-            safe_int(row.get("rst_count")),
-
-        "psh_count":
-            safe_int(row.get("psh_count")),
-
-        "byte_rate":
-            safe_float(row.get("byte_rate")),
+        "frame_length_mean": safe_float(row.get("frame_length_mean")),
+        "ip_total_length_mean": safe_float(row.get("ip_total_length_mean")),
+        "ip_version": safe_int(row.get("ip_version")),
+        "ip_dscp": safe_float(row.get("ip_dscp")),
+        "ip_ecn": safe_float(row.get("ip_ecn")),
+        "tcp_window_mean": safe_float(row.get("tcp_window_mean")),
+        "forward_packets": safe_int(row.get("forward_packet_count")),
+        "reverse_packets": safe_int(row.get("reverse_packet_count")),
+        "forward_bytes": safe_int(row.get("forward_byte_count")),
+        "reverse_bytes": safe_int(row.get("reverse_byte_count")),
+        "syn_count": safe_int(row.get("syn_count")),
+        "ack_count": safe_int(row.get("ack_count")),
+        "fin_count": safe_int(row.get("fin_count")),
+        "rst_count": safe_int(row.get("rst_count")),
+        "psh_count": safe_int(row.get("psh_count")),
+        "byte_rate": safe_float(row.get("byte_rate")),
     })
 
     # These integrity counts were prepared during PCAP analysis.
@@ -1082,17 +977,11 @@ def get_flow_row(flow_id):
     Find one currently analysed flow.
     """
     flow_df = APP_STATE["flow_df"]
-
     if flow_df is None:
         return None
-
-    matches = flow_df[
-        flow_df["flow_id"].astype(str) == str(flow_id)
-    ]
-
+    matches = flow_df[flow_df["flow_id"].astype(str) == str(flow_id)]
     if matches.empty:
         return None
-
     return matches.iloc[0]
 
 # Integrity rule descriptions for the Events popup
@@ -1133,25 +1022,17 @@ def get_related_packets(flow_id):
     """
     Find packet-level rows associated with one bidirectional flow.
     """
-    cached = (
-        APP_STATE["packet_cache"].get(flow_id)
-    )
-
+    cached = (APP_STATE["packet_cache"].get(flow_id))
     if cached is not None:
         return cached
 
     flow = get_flow_row(flow_id)
-
     if flow is None:
         raise KeyError("Flow not found.")
 
     packet_path = APP_STATE["packet_integrity_path"]
-
     if (packet_path is None or not Path(packet_path).exists()):
-
-        raise FileNotFoundError(
-            "Runtime packet integrity file not found."
-        )
+        raise FileNotFoundError("Runtime packet integrity file not found.")
 
     src_ip = str(flow["src_ip"])
     dst_ip = str(flow["dst_ip" ])
@@ -1160,10 +1041,7 @@ def get_related_packets(flow_id):
     protocol = safe_int(flow["ip_protocol"])
     start_time = float(flow["timestamp"])
     duration = float(flow["flow_duration"])
-
-    end_time = (
-        start_time + max(duration, 0.0) + 0.000001
-    )
+    end_time = (start_time + max(duration, 0.0) + 0.000001)
 
     required_columns = [
         "packet_id",
@@ -1207,76 +1085,36 @@ def get_related_packets(flow_id):
     )
 
     for chunk in reader:
-        timestamps = pd.to_numeric(
-            chunk["timestamp"],
-            errors="coerce",
-        )
-
-        time_mask = (
-            timestamps.ge(start_time) & timestamps.le(end_time)
-        )
-
+        timestamps = pd.to_numeric(chunk["timestamp"], errors="coerce")
+        time_mask = (timestamps.ge(start_time) & timestamps.le(end_time))
         if not time_mask.any():
             continue
 
-        protocol_values = pd.to_numeric(
-            chunk["ip_protocol"],
-            errors="coerce",
-        )
-
-        protocol_mask = (
-            protocol_values.eq(protocol)
-        )
-
+        protocol_values = pd.to_numeric(chunk["ip_protocol"], errors="coerce")
+        protocol_mask = (protocol_values.eq(protocol))
         forward_mask = (
-            chunk["src_ip"].astype(str).eq(src_ip)
-            &
-            chunk["dst_ip"].astype(str).eq(dst_ip)
-            &
-            pd.to_numeric(chunk["src_port"], errors="coerce").eq(src_port)
-            &
-            pd.to_numeric(
-                chunk["dst_port"],
-                errors="coerce",
-            ).eq(dst_port)
+            chunk["src_ip"].astype(str).eq(src_ip) &
+            chunk["dst_ip"].astype(str).eq(dst_ip) &
+            pd.to_numeric(chunk["src_port"], errors="coerce").eq(src_port) &
+            pd.to_numeric(chunk["dst_port"], errors="coerce").eq(dst_port)
         )
 
         reverse_mask = (
-            chunk["src_ip"].astype(str).eq(dst_ip)
-            &
-            chunk["dst_ip"].astype(str).eq(src_ip)
-            &
-            pd.to_numeric(
-                chunk["src_port"],
-                errors="coerce",
-            ).eq(dst_port)
-            &
-            pd.to_numeric(
-                chunk["dst_port"],
-                errors="coerce",
-            ).eq(src_port)
+            chunk["src_ip"].astype(str).eq(dst_ip) &
+            chunk["dst_ip"].astype(str).eq(src_ip) &
+            pd.to_numeric(chunk["src_port"], errors="coerce").eq(dst_port) &
+            pd.to_numeric(chunk["dst_port"], errors="coerce").eq(src_port)
         )
 
         mask = (time_mask & protocol_mask & (forward_mask | reverse_mask))
-
         selected = chunk.loc[mask]
-
         if selected.empty:
             continue
 
         total_packets += len(selected)
-
-        intact += int(
-            (selected["integrity_state"] == "Intact").sum()
-        )
-
-        suspicious += int(
-            (selected["integrity_state"] == "Suspicious").sum()
-        )
-
-        tampered += int(
-            (selected["integrity_state"] == "Tampered").sum()
-        )
+        intact += int((selected["integrity_state"] == "Intact").sum())
+        suspicious += int((selected["integrity_state"] == "Suspicious").sum())
+        tampered += int((selected["integrity_state"] == "Tampered").sum())
 
         # Rule S7 is an additional indicator. Count packets
         # with that indicator independently of their status.
@@ -1298,10 +1136,7 @@ def get_related_packets(flow_id):
                 .fillna(0).ne(0).sum()
             )
 
-        remaining = (
-            RELATED_PACKET_LIMIT - len(packet_rows)
-        )
-
+        remaining = (RELATED_PACKET_LIMIT - len(packet_rows))
         if remaining > 0:
             for _, packet in (selected.head(remaining).iterrows()):
                 flags = []
@@ -1318,48 +1153,29 @@ def get_related_packets(flow_id):
                         flags.append(flag_name)
 
                 packet_rows.append({
-                    "packet_id":
-                        safe_int(packet.get("packet_id")),
-
-                    "timestamp":
-                        safe_float(packet.get("timestamp")),
-
+                    "packet_id": safe_int(packet.get("packet_id")),
+                    "timestamp": safe_float(packet.get("timestamp")),
                     "source":
                         (
                             f"{packet.get('src_ip')}:"
                             f"{safe_int(packet.get('src_port'))}"
                         ),
-
                     "destination":
                         (
                             f"{packet.get('dst_ip')}:"
                             f"{safe_int(packet.get('dst_port'))}"
                         ),
-
-                    "ttl":
-                        safe_float(packet.get("ttl")),
-
+                    "ttl": safe_float(packet.get("ttl")),
                     "flags":
                         (", ".join(flags)
                             if flags
-
                             else "None"
                         ),
-
-                    "ip_checksum":
-                        safe_int(packet.get("ip_checksum_valid")),
-
-                    "l4_checksum":
-                        safe_int(packet.get("l4_checksum_valid")),
-
-                    "integrity_state":
-                        json_safe(packet.get("integrity_state")),
-
-                    "reasons":
-                        json_safe(packet.get("integrity_reasons")),
-
-                    "indicators":
-                        json_safe(packet.get("integrity_indicators")),
+                    "ip_checksum": safe_int(packet.get("ip_checksum_valid")),
+                    "l4_checksum": safe_int(packet.get("l4_checksum_valid")),
+                    "integrity_state": json_safe(packet.get("integrity_state")),
+                    "reasons": json_safe(packet.get("integrity_reasons")),
+                    "indicators": json_safe(packet.get("integrity_indicators")),
 
                     # Rule flags are authoritative: no guessing
                     # based on the packet's integrity_state.
@@ -1436,8 +1252,7 @@ def get_shap_explainer():
 
 def build_plain_shap_explanation(prediction, attack_probability, contributions):
     """
-    Build a simple flow-specific explanation using the actual
-    local SHAP values.
+    Build a simple flow-specific explanation using the actual local SHAP values.
     This is deterministic and does not use an LLM.
     """
     positive = [
@@ -1566,21 +1381,17 @@ def calculate_shap(flow_id):
         zero     -> Neutral
     """
     cached = (APP_STATE["shap_cache"].get(flow_id))
-
     if cached is not None:
         return cached
 
     flow = get_flow_row(flow_id)
-
     if flow is None:
         raise KeyError("Flow not found.")
 
     X = pd.DataFrame(
         [
             {
-                feature:
-                    flow[feature]
-
+                feature: flow[feature]
                 for feature
                 in config.ML_FEATURES
             }
@@ -1589,21 +1400,15 @@ def calculate_shap(flow_id):
     ).astype(np.float32)
 
     explainer = (get_shap_explainer())
-
     raw_shap = (explainer.shap_values(X, check_additivity=False))
-
     if isinstance(raw_shap, list):
         shap_vector = np.asarray(raw_shap[ATTACK_CLASS_INDEX])[0]
-
     else:
         shap_array = np.asarray(raw_shap)
-
         if (shap_array.ndim == 3):
             shap_vector = (shap_array[0, :, ATTACK_CLASS_INDEX])
-
         elif (shap_array.ndim == 2):
             shap_vector = (shap_array[0])
-
         else:
             raise RuntimeError(
                 "Unexpected SHAP output shape: "
@@ -1611,21 +1416,15 @@ def calculate_shap(flow_id):
             )
 
     contributions = []
-
     for (index, feature) in enumerate(config.ML_FEATURES):
         shap_value = float(shap_vector[index])
-
         feature_value = (json_safe(X.iloc[0][feature]))
-
         if shap_value > 0:
             direction = ("Attack")
-
         elif shap_value < 0:
             direction = ("Benign")
-
         else:
             direction = ("Neutral")
-
         contributions.append({
             "feature": feature,
             "feature_label": get_feature_label(feature),
@@ -1642,9 +1441,7 @@ def calculate_shap(flow_id):
     )
 
     prediction = json_safe(flow.get("prediction"))
-
     attack_probability = safe_float(flow.get("attack_probability"))
-
     plain_explanation = (
         build_plain_shap_explanation(
             prediction=prediction,
@@ -1744,7 +1541,7 @@ def analyze_upload():
             "success": False,
             "error": str(exc),
         }), 500
-#--------------------------------------------------------------------until here screenshot
+
 # Start live capture and run the existing offline analysis pipeline
 @app.route("/api/analyze/live", methods=["POST"])
 def analyze_live():
@@ -1928,7 +1725,7 @@ def events_timeline():
         return jsonify({"success": False, "error": "Timeline data is not prepared."}), 503
     return jsonify(timeline)
 
-# Flow table
+# Flow table: search, filtering section
 @app.route("/api/flows", methods=["GET"])
 def get_flows():
     if not APP_STATE["ready"]:
@@ -1940,18 +1737,10 @@ def get_flows():
     flow_df = APP_STATE["flow_df"]
     page = max(1, request.args.get("page", 1, type=int))
     page_size = request.args.get("page_size", DEFAULT_PAGE_SIZE, type=int)
-    page_size = min(
-        max(1, page_size), MAX_PAGE_SIZE,
-    )
-    prediction_filter = (
-        request.args.get("prediction", "All").strip()
-    )
-    protocol_filter = (
-        request.args.get("protocol", "All").strip()
-    )
-    search_query = (
-        request.args.get("q", "").strip().lower()
-    )
+    page_size = min(max(1, page_size), MAX_PAGE_SIZE)
+    prediction_filter = (request.args.get("prediction", "All").strip())
+    protocol_filter = (request.args.get("protocol", "All").strip())
+    search_query = (request.args.get("q", "").strip().lower())
     filtered = flow_df
     from_ts = request.args.get("from_ts", type=float)
     to_ts = request.args.get("to_ts", type=float)
@@ -1989,26 +1778,11 @@ def get_flows():
     #   - protocol name
     # --------------------------------------------------------
     if search_query:
-        src_ip_text = (
-            filtered["src_ip"].astype(str).str.lower()
-        )
-
-        dst_ip_text = (
-            filtered["dst_ip"].astype(str).str.lower()
-        )
-
-        src_port_text = (
-            filtered["src_port"].astype(str).str.lower()
-        )
-
-        dst_port_text = (
-            filtered["dst_port"].astype(str).str.lower()
-        )
-
-        protocol_text = (
-            filtered["ip_protocol"].apply(format_protocol).astype(str).str.lower()
-        )
-
+        src_ip_text = (filtered["src_ip"].astype(str).str.lower())
+        dst_ip_text = (filtered["dst_ip"].astype(str).str.lower())
+        src_port_text = (filtered["src_port"].astype(str).str.lower())
+        dst_port_text = (filtered["dst_port"].astype(str).str.lower())
+        protocol_text = (filtered["ip_protocol"].apply(format_protocol).astype(str).str.lower())
         timestamp_text = (
             pd.to_datetime(
                 pd.to_numeric(filtered["timestamp"], errors="coerce"),
@@ -2019,7 +1793,6 @@ def get_flows():
             .fillna("")
             .str.lower()
         )
-
         search_mask = (
             timestamp_text.str.contains(search_query, na=False, regex=False) |
             src_ip_text.str.contains(search_query, na=False, regex=False) |
@@ -2028,7 +1801,6 @@ def get_flows():
             dst_port_text.str.contains(search_query, na=False, regex=False) |
             protocol_text.str.contains(search_query, na=False, regex=False)
         )
-
         filtered = filtered[search_mask]
 
     # Sort by newest timestamp first.
@@ -2041,9 +1813,7 @@ def get_flows():
     )
 
     total_rows = int(len(filtered))
-
     total_pages = max(1, math.ceil(total_rows / page_size))
-
     if page > total_pages:
         page = total_pages
 
@@ -2054,7 +1824,6 @@ def get_flows():
         serialize_flow(row)
         for _, row in page_df.iterrows()
     ]
-
     return jsonify({
         "success": True,
         "rows": rows,
